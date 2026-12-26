@@ -1,216 +1,30 @@
 # Shadow
 
-**Shadow is the next phase of [ShadowAutomator](https://github.com/bavanvrmk/Hacktoberfest-Texperts), a Windows assistant you can steer by voice or text.**
+**A Windows assistant you can talk to, type to, and interrupt.**
 
-**Status — Under production.** Shadow is in active development. Voice recognition, app controls, and task verification can still miss details.
+Shadow can act as your shadow while you work. Ask it to arrange your windows, check a schedule, or draft something in another app. If your plans change, tell it what to do instead.
+
+We started Shadow for Hacktoberfest. **Shadow is under production** and still in active development.
 
 ## What can it do?
 
-Shadow can act as your shadow while you work. Ask it to arrange your desktop, look something up, or draft a reply. You can change direction while it works, then ask a follow-up without starting over.
+Imagine getting ready for class. Start with “Shadow, what classes do I have today?” If you’ve linked your timetable in Settings, Shadow can read it and speak the answer. Then ask “Did anyone cancel class?” to check recent WhatsApp chats. It may miss updates outside the conversations it reviews.
 
-| Try saying | What Shadow does |
+| Try saying | What Shadow can do |
 | --- | --- |
-| “Open WhatsApp and Spotify side by side.” | Opens the apps, arranges their windows, and checks the layout. |
-| “What classes do I have today?” | Reads a timetable you linked in Settings and can speak the answer aloud. |
-| “Did anyone cancel class today?” | Checks recent WhatsApp chats for updates. It can miss messages outside the chats it reviews. |
-| “Draft a short update in Notepad.” | Generates text and types it into the editor. |
-| “Stop” or “Actually, open Paint instead.” | Stops the current task or steers it toward a different goal. |
+| “Open WhatsApp and Spotify side by side.” | Launch both apps and check their window positions. |
+| “Write a short essay about solar power in Notepad.” | Generate the text and type it into the editor. |
+| “What about tomorrow?” | Use the previous question and its source to answer a follow-up. |
+| “Read that again, slower.” | Replay a spoken answer at a lower speed. |
+| “Never mind.” | Cancel a question Shadow is waiting for you to answer. |
 
-Start with **Ctrl+Space** to type or **Ctrl+Shift+Space** to listen. Say “Shadow” before a new voice command. When Shadow asks a question, answer directly or click **×** to cancel.
+Press **Ctrl+Space** to type or **Ctrl+Shift+Space** to listen. Say “Shadow” to start a voice command. While an answer is visible, you can ask a follow-up without repeating the name.
 
-Shadow monitors window video locally. Google Antigravity processes prompts and structured task evidence. Research and messaging can use additional external services.
+## How Shadow works
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-cyan.svg)](https://www.python.org/)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-purple.svg)]()
-[![Hacktoberfest 2026](https://img.shields.io/badge/Hacktoberfest-2026-orange.svg)]()
+Google Antigravity plans the steps. Shadow runs them on Windows using window controls, keyboard input, and mouse actions. It checks the result before moving on and can ask the planner for another approach if an action fails. If it needs more information, you can answer by voice or click **×** to cancel.
 
----
-
-## Team
-
-**Team Name:** Texperts | **Team Code:** HTF 009
-
-| Member | Role | Contribution |
-|---|---|---|
-| **Bavan Vijaya Raja M.K** | LLM Model setup | llama-server setup, Vision-Grounding pipeline, inference optimization |
-|**Ithyaash S**| Architecture & Compliance Lead | Repo structure, SQLite logger, ROI calculator, PII redaction, FastAPI dashboard |
-| **Bala Ragavan** | UI/UX Lead | Spotlight bar, AR overlay, toast notifications, event bus UI wiring |
-| **Pranav Prasad** | OS Sandbox Lead | Screen grabber, mouse executor, self-healing loop, edge-case testing |
-
----
-
-## Problem Statement
-
-Millions of everyday office tasks happen inside desktop apps and internal tools that expose **no API**: reading an invoice and logging it in a spreadsheet, copying values between windows, filling the same form repeatedly. Traditional RPA tools automate by recording pixel coordinates or fragile selectors — so a moved button breaks the entire workflow and someone has to fix it manually. Small teams dealing with repetitive back-office work are most affected.
-
-**Why we chose this:** Vision-language models can locate a control from a description, helping desktop automation adapt when layouts change.
-
----
-
-## Solution
-
-Shadow Automator combines the existing desktop Spotlight, saved workflows, and themed web workspace with an adaptive task runtime. Start a task at `/agent` or through the command palette. The runtime records success criteria, selects a ready capability from current evidence, evaluates its result, and revises the strategy when assumptions fail.
-
-### Key Features
-
-- **WhatsApp Desktop:** Antigravity extracts the recipient and message. Windows checks the local chat and exact text before submitting an explicit send request. No Business API token is needed.
-- **Adaptive execution:** bounded model planning and recovery, deterministic dependency and capability readiness checks, persistent observations, evidence, failures, and remaining goals.
-- **Research:** optional Brave search plus public HTTPS HTML/text/PDF extraction, robots checks, DNS pinning, retrieval timestamps, supporting excerpts, and distinct-host requirements. Multiple hosts do not by themselves establish factual agreement.
-- **Content:** concise, detailed, research-report, executive-briefing, structured-extraction, and audience-rewrite modes. Planning requires Antigravity. Extractive summaries use local text processing. Sources are attributed and limitations remain visible.
-- **Artifacts:** task-scoped PDF, DOCX, TXT, Markdown, CSV, XLSX, and JSON exports. Files are reopened, size-checked, and hashed before download or attachment. Structured output preserves tables in PDF and DOCX.
-- **Autonomous delivery:** email via TLS SMTP or classic Outlook, and WhatsApp Business Cloud API text/document submission. Pre-authorized messages to explicit recipients deliver automatically without stopping for approval. Missing provider credentials safely pause execution as a configuration blocker.
-- **Task controls:** pause, cancellation at action checkpoints, resume with clarification, task history, downloads, and execution inspection.
-- **Execution history:** local task records retain observations and errors for inspection. The planner receives the current task only.
-- **Cohesive UI:** Overview, Agent tasks, Workflows, Settings, and desktop Spotlight retain the shared light, ivory, and dark design system, keyboard focus states, responsive navigation, and reduced-motion support.
-- **Desktop tools:** launch/close applications, open explicitly named project documents, type text, invoke hotkeys, scroll, capture/summarize a screen, and ground a click. Desktop actions execute autonomously end-to-end with structured evidence logging; recoverable failures trigger adaptive replanning.
-
-### Behavioral changes
-
-Application commands and saved routines enter the adaptive autonomous runtime. The runtime pauses for flagged actions, ambiguous targets and missing information. Heuristic fake grounding, fabricated report fallback, and blind click repetition are disabled.
-
-New task history is stored separately from legacy execution/ROI logs. Overview financial figures remain estimates derived from legacy records; they are not measured savings or adaptive-agent delivery counts.
-
-## Innovation and Differentiation
-
-The project combines local visual desktop interaction with an autonomous research-to-delivery workflow. Routine internal operations execute automatically end-to-end without stopping for review gates, while preserving safe safeguards on genuine blockers and unconfigured external services.
-
-## Technical Implementation
-
-### Architecture
-
-```mermaid
-flowchart TD
-    UI[Spotlight / Agent workspace / Saved workflow] --> Service[Task service and capability registry]
-    Service --> State[(SQLite task checkpoints and action journal)]
-    Service --> Select[Observe and select a ready capability]
-    Select --> Tools[Research / Content / Artifacts / Desktop / Delivery]
-    Tools --> Evaluate[Validate structured evidence]
-    Evaluate -->|Criterion met| Select
-    Evaluate -->|Gap or failed assumption| Planner[Antigravity revises the plan]
-    Planner --> Select
-    Tools -.->|Unconfigured external delivery| Approval[Recipient approval gate]
-    Approval -.-> Tools
-    Evaluate -->|All criteria evidenced| Final[Reopen artifacts and verify completion]
-    Final --> Experience[(Validated procedural experience)]
-    Experience --> Planner
-```
-
-The modules in [core/agent](core/agent/) separate state, planning, action selection/evaluation, execution/recovery, research, composition, artifacts, delivery, service integration, and API controls. The existing vision, desktop, event-bus, theme, and workflow storage components are reused. The Python `WorkflowManager.execute` utility remains for legacy/internal callers; application command and workflow-run routes use the adaptive engine.
-
-### Technology Stack
-
-| Category | Technology |
-|---|---|
-| **AI Model** | Antigravity CLI selected model |
-| **Inference** | Signed-in Antigravity CLI in print mode |
-| **Screen Capture** | `mss` (DPI-aware, multi-monitor) |
-| **PII Redaction** | `OpenCV`, `re` (Regex), optional `pytesseract` OCR |
-| **Mouse Automation** | `PyAutoGUI` with `easeOutQuad` smoothing |
-| **UI Framework** | `CustomTkinter` (Spotlight), `Tkinter` (AR Overlay), `PyQt5` (Toast) |
-| **Event System** | Thread-safe singleton Pub/Sub (`core/event_bus.py`) |
-| **Persistence** | `SQLite3` (task logs), `FastAPI` + Jinja2 (ROI dashboard) |
-| **State Validation** | `NumPy` MSE pixel comparison |
-
-### Project Structure
-
-```
-shadow-automator/
-├── core/
-│   ├── event_bus.py          # Thread-safe singleton Pub/Sub event bus
-│   ├── orchestrator.py       # Compatibility entry points into adaptive runtime
-│   ├── llm_client.py         # Antigravity CLI adapter
-│   ├── vision_grounding.py   # Vision grounding pipeline (POST /v1/chat/completions)
-│   ├── email_sender.py       # Outlook COM automation & NLP email intent engine
-│   ├── command_planner.py    # NLP action planner & decomposition
-│   ├── workflow_manager.py   # Persistent routine state manager
-│   ├── os_sandbox.py         # Screen capture + mouse safety bounds
-│   ├── mouse_executor.py     # Human-like mouse smoothing + click/type loops
-│   └── self_healing.py       # MSE visual diff + automated re-grounding
-├── src/architecture/
-│   ├── database_logger.py    # SQLite task execution logger
-│   ├── roi_calculator.py     # Cloud cost + human labor ROI formulas
-│   ├── pii_redaction.py      # Offline PII blurring pipeline
-│   └── roi_dashboard.py      # FastAPI + HTML/JS ROI web dashboard
-├── ui/
-│   ├── spotlight.py          # Compact command bar and animated activity indicator
-│   ├── overlay.py            # Click-through automation pointer (PyQt5)
-│   └── toast.py              # HUD toast notifications (PyQt5)
-├── scripts/
-│   ├── start_server.ps1      # Legacy llama-server launcher
-│   └── download_models.ps1   # Legacy GGUF downloader
-├── tests/
-│   ├── test_mouse_executor.py
-│   └── test_member2_phase4_edge_cases.py
-├── run_integration_test.py   # Phase 1+2 integration test
-├── main.py                   # Application entry point
-├── .env.example              # Required environment variables
-└── LICENSE                   # MIT License
-```
-
----
-
-## Implementation During the Hackathon
-
-The following is the team-reported Hack Day history. Timings and historical performance claims are not independently verified by these tests. The adaptive runtime, task workspace, and associated tests are subsequent repository changes; no claim is made that they were built during the event.
-
-### Phase 1 — Environment Setup & Core Modules (Hours 0–3)
-- Configured `llama-server` with GPU offloading (`-ngl 99`) and model load verification
-- Built screen-grabbing module (`mss`) with display coordinate normalizers and mouse safety bounds  
-- Built the transparent `Ctrl+Space` Spotlight search bar with hotkey listener
-- Initialized GitHub repo, MIT License, SQLite logger schema, and ROI calculation formulas
-
-### Phase 2 — AI Integration (Hours 3–7)
-- Built Vision-Grounding pipeline (`POST /v1/chat/completions`) extracting `[x1,y1,x2,y2]` JSON
-- Implemented mouse smoothing algorithms with human-like `easeOutQuad` trajectories
-- Built AR-style transparent overlay with animated glowing bounding boxes and corner brackets
-- Implemented offline PII Redaction (Regex + OpenCV) and FastAPI ROI dashboard
-
-### Phase 3 — Pipeline Integration & Self-Healing (Hours 7–10)
-- Tuned temperature, token limits, and screenshot compression; current latency depends on hardware and model configuration.
-- Implemented Self-Healing Loop: MSE visual state validation with automatic re-grounding
-- Wired Spotlight UI to Orchestrator via Event Bus (step labels, progress bar, toast popups)
-- Live ROI calculator hooked into task completion events with analytics state manager
-
-### Phase 4 — Testing, Polish & Intelligence Expansion (Hours 10–12)
-- End-to-end stress testing of `llama-server` under continuous automation loops
-- Implemented **Apple Capsule Design System** with frameless floating card, "🧠 Think" toggle, and suggestion chips
-- Added **AI & Fuzzy App Resolution** and automatic web app routing (Twitter, ChatGPT, Chrome, VS Code)
-- Implemented **Multi-Screenshot Visual Thinking Reasoning Loop** with real-time MSE screen delta telemetry
-- Added **Customer Intent Workflow Compiler** allowing the model to program, deconstruct, and execute arbitrary multi-step goals
-- Comprehensive README, architecture diagrams, commit history audit, submission readiness verification
-
----
-
-## Open Source and AI Usage
-
-### AI Model
-- **[Google Antigravity CLI](https://antigravity.google/docs/)** handles planning, synthesis, text generation, screen summaries and UI targeting through your signed-in account. Shadow Automator executes desktop actions. The original hackathon build used Qwen3-VL via llama.cpp.
-
-### Open Source Libraries
-
-| Library | Role | License |
-|---|---|---|
-| `llama.cpp` | Original hackathon model server | MIT |
-| `CustomTkinter` | Premium dark-mode UI widgets | MIT |
-| `PyQt5` | Toast notification HUD | GPL / Commercial |
-| `mss` | Fast DPI-aware screen capture | MIT |
-| `PyAutoGUI` | Mouse and keyboard automation | BSD |
-| `OpenCV` | Image processing for PII blurring | Apache 2.0 |
-| `FastAPI` | ROI web dashboard backend | MIT |
-| `NumPy` | MSE visual state comparison | BSD |
-| `pynput` | Global hotkey listener | LGPL |
-| `python-docx` | DOCX export and extraction | MIT |
-| `openpyxl` | XLSX export and extraction | MIT |
-| `reportlab` | PDF generation | BSD |
-| `pypdf` | PDF text extraction and reopen validation | BSD |
-| `python-dotenv` | Optional local `.env` configuration | BSD |
-| [uiautomation](https://github.com/yinkaisheng/Python-UIAutomation-for-Windows) | Windows control discovery, input verification and WhatsApp chat lookup | Apache-2.0 |
-| Brave Search API / Meta WhatsApp Business Cloud API | Optional research / messaging services | Provider terms |
-
-Antigravity now also handles plan revision and source-linked synthesis. Generated synthesis is checked for valid source IDs and exact excerpts, not formally proven for semantic entailment. AI coding assistance was used for the adaptive runtime, tests, and interface integration; external libraries and models are not team-developed components.
-
----
+The desktop app also starts a local workspace for task history, research, and document exports. Shadow can check citations against retrieved text, but you should review the conclusions yourself.
 
 ## Setup and Usage
 
@@ -243,19 +57,19 @@ In PowerShell, create the ignored environment file if needed.
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Install Google Antigravity CLI (tested with 1.6.1) and sign in with `agy login` under the Windows user running Shadow Automator. An existing CLI sign-in works. No Gemini API key is required. If `agy` is missing from PATH, Shadow Automator also checks `%USERPROFILE%\.gemini\bin\agy.exe`. Optionally set `ANTIGRAVITY_CLI` to the executable’s absolute path and `ANTIGRAVITY_MODEL` to a model listed by `agy models`. Restart after changing these values.
+Install Google Antigravity CLI (tested with 1.6.1) and sign in with `agy login` under the Windows user running Shadow. An existing CLI sign-in works. No Gemini API key is required. If `agy` is missing from PATH, Shadow also checks `%USERPROFILE%\.gemini\bin\agy.exe`. Optionally set `ANTIGRAVITY_CLI` to the executable’s absolute path and `ANTIGRAVITY_MODEL` to a model listed by `agy models`. Restart after changing these values.
 
 Run `python -m core.verify_model` or use **Settings → Test connection**. The default planner uses Antigravity Helium Low. At startup and when replacing a used planner, Shadow can send the static planning instructions ahead of time. This consumes additional CLI quota. Set `SHADOW_PRELOAD_PLANNER=0` to disable preloading. Each conversation accepts only one actual planning request. A cold worker is available during setup. Hydrogen Low can also receive the request if validation fails or planning exceeds 650 ms for cold workers or 3.5 seconds for prepared workers. The first valid response wins. Setting `ANTIGRAVITY_MODEL` pins one model and disables the backup. CLI sessions use your signed-in account and may retain conversation history.
 
 **Privacy** — Google can receive commands, document excerpts, recognized speech, selected control labels, video metrics and requested OCR text. The research toggle controls separate retrieval tools. Only use data approved for cloud processing. Redaction may miss sensitive information.
 
-### 4. Run Shadow Automator
+### 4. Run Shadow
 
 ```bash
 # Full application
 python main.py
 
-# Integration test (Phases 1+2)
+# Integration test
 python run_integration_test.py
 
 # ROI Dashboard only
@@ -374,58 +188,32 @@ Full configuration, verification boundaries, and examples are in [docs/adaptive-
 
 ---
 
-## Challenges and Learnings
+## Dependencies and attribution
 
-- **Q4_K_M quantization accuracy:** Published benchmark scores are for full-precision weights; the quantized model's bounding box precision needed calibration via prompt engineering for reliable sub-pixel accuracy
-- **DPI scaling on Windows:** DPI-aware capture and click must use the same coordinate space — this was the most common source of misplaced clicks and required explicit DPI normalization
-- **Model inference latency:** Cold starts and context size affect responsiveness. No current P90 latency benchmark has been established by the adaptive-runtime tests.
-- **Thread safety in UI:** Tkinter and PyQt5 UI updates from background threads caused crashes; routing all UI mutations through `.after()` and `QTimer.singleShot()` resolved this
-- **Self-healing false positives:** Static screens (e.g. loading spinners) produce near-zero MSE even when state has changed; the 1.5% delta threshold was tuned empirically
+| Library | Role | License |
+|---|---|---|
+| `CustomTkinter` | Desktop interface | MIT |
+| `PyQt5` | Toast notification HUD | GPL / Commercial |
+| `mss` | Fast DPI-aware screen capture | MIT |
+| `PyAutoGUI` | Mouse and keyboard automation | BSD |
+| `OpenCV` | Image processing for PII blurring | Apache 2.0 |
+| `FastAPI` | ROI web dashboard backend | MIT |
+| `NumPy` | MSE visual state comparison | BSD |
+| `keyboard` | Global hotkey fallback | MIT |
+| `python-docx` | DOCX export and extraction | MIT |
+| `openpyxl` | XLSX export and extraction | MIT |
+| `reportlab` | PDF generation | BSD |
+| `pypdf` | PDF text extraction and reopen validation | BSD |
+| `python-dotenv` | Optional local `.env` configuration | BSD |
+| [uiautomation](https://github.com/yinkaisheng/Python-UIAutomation-for-Windows) | Windows control discovery, input verification and WhatsApp chat lookup | Apache-2.0 |
+| Brave Search API / Meta WhatsApp Business Cloud API | Optional research / messaging services | Provider terms |
 
----
+AI coding assistance contributed to the task runtime, tests, and interface integration.
 
-## Credits and License
+## Verification
 
-### Credits
-- **Qwen Team** — Original Qwen3-VL model
-- **llama.cpp contributors** — Original local inference server
-- **CustomTkinter** — by TomSchimansky
-- **INIT CLUB × iDEA CLUB** — Hacktoberfest Hack Day Coimbatore 2026 organizers
-- **Major League Hacking (MLH)** — Event platform and challenges
+Run `python -m pytest tests -q` with pytest installed and `python scripts/check_native_ui.py` to check the native interface. Live microphone performance and third-party app behavior can vary.
 
-### License
+## License
 
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.  
-Google Antigravity is an external service subject to its own terms and usage limits.
-
----
-
-## Submission Checklist
-
-- [x] Project title and description added
-- [x] All team members listed with contributions
-- [x] Problem clearly explained
-- [x] Reason for choosing the problem explained
-- [x] Solution and key features documented
-- [x] Innovation and differentiation explained
-- [x] Architecture diagram included (Mermaid)
-- [x] Technical implementation documented
-- [x] Work completed during the hackathon documented
-- [x] Team contributions documented
-- [x] AI and open-source components documented with attribution
-- [x] Setup and usage instructions complete
-- [x] Environment variables documented
-- [x] Challenges and learnings documented
-- [x] Credits added
-- [x] MIT License included
-- [x] Repository organized and complete
-- [x] No secrets committed
-
-## Live Demo Link:
-https://youtu.be/EzeVQ9ioWdM
-
-### UI verification
-
-Run `python -m unittest discover -s tests -p "test_ui_contracts.py"` for isolated web template, settings, workflow CRUD, and theme checks. These tests use temporary settings and a temporary SQLite database, and do not run desktop automation or contact the model. To preview the web workspace, run `python -m uvicorn src.architecture.roi_dashboard:app --host 127.0.0.1 --port 8000`.
-
-Shared web presentation lives in `src/architecture/templates/_design.html`, `_navigation.html`, and `_interaction.html`; native presentation tokens live in `ui/theme.py`. Desktop animation respects the Windows client-area animation preference. Desktop Spotlight remains a Windows interface; mobile responsiveness applies to the web workspace.
+Shadow is available under the [MIT License](LICENSE). Third-party libraries, models, and services retain their own licenses and terms.
