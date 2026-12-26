@@ -15,7 +15,7 @@ Imagine getting ready for class. Start with “Shadow, what classes do I have to
 | “Open WhatsApp and Spotify side by side.” | Launch both apps and check their window positions. |
 | “Write a short essay about solar power in Notepad.” | Generate the text and type it into the editor. |
 | “What about tomorrow?” | Use the previous question and its source to answer a follow-up. |
-| “Read that again, slower.” | Replay a spoken answer at a lower speed. |
+| “Repeat that slower.” | Replay a spoken answer at a lower speed. |
 | “Never mind.” | Cancel a question Shadow is waiting for you to answer. |
 
 Press **Ctrl+Space** to type or **Ctrl+Shift+Space** to listen. Say “Shadow” to start a voice command. While an answer is visible, you can ask a follow-up without repeating the name.
@@ -38,7 +38,7 @@ The desktop app also starts a local workspace for task history, research, and do
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/bavanvrmk/Shadow.git
+git clone --branch phase/shadow https://github.com/bavanvrmk/Shadow.git
 cd Shadow
 ```
 
