@@ -214,6 +214,8 @@ def smooth_mouse_move(
     if not path:
         return
 
+    from core.event_bus import EVENT_POINTER_MOTION, event_bus
+    event_bus.emit(EVENT_POINTER_MOTION, duration)
     delay_per_step = max(0.002, duration / len(path))
 
     for px, py in path:

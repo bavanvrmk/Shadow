@@ -91,7 +91,7 @@ class VisionGrounder:
         messages = self.build_prompt(target_description, b64_img)
         
         # Fast bounding box inference with 6s timeout
-        response = self.client.chat_completion(messages, temperature=0.0, max_tokens=256, timeout=6)
+        response = self.client.chat_completion(messages, temperature=0.0, max_tokens=256, timeout=30)
         
         if "choices" in response and len(response["choices"]) > 0:
             content = response["choices"][0]["message"]["content"]

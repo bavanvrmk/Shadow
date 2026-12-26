@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Overview | Shadow Automator</title>
-    <meta name="description" content="Autonomous local desktop automation mission control. Live vision-grounding telemetry, PII sanitization logs, and financial ROI analytics with zero cloud egress.">
+    <meta name="description" content="Autonomous local desktop automation mission control. Live vision-grounding telemetry, PII sanitization logs, and estimated ROI analytics. Optional research and delivery use configured external services.">
     <script>
         function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
         (function() {
@@ -26,7 +26,7 @@
         <div class="specs-ribbon">
             <div class="spec-item">Configured model: <strong>{{ settings.vision_model_name }}</strong></div>
             <div class="spec-item">PII redaction: <strong>{{ 'Enabled' if settings.pii_redaction_enabled else 'Disabled' }}</strong></div>
-            <div class="spec-item">Visual verification: <strong>{{ 'Enabled' if settings.visual_thinking_enabled else 'Disabled' }}</strong></div>
+            <div class="spec-item">Live window verification: <strong>{{ 'Enabled' if settings.visual_thinking_enabled else 'Disabled' }}</strong></div>
         </div>
         <!-- Bento Grid: Financial ROI Impact -->
         <section class="metrics-grid">

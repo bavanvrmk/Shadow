@@ -3,12 +3,16 @@ Unit tests for WorkflowManager CRUD, ConfigManager, and Settings endpoints.
 """
 
 import unittest
+from unittest.mock import patch
 from core.workflow_manager import WorkflowManager
 from core.config_manager import load_settings, save_settings, get_setting
 
 
 class TestWorkflowManager(unittest.TestCase):
     def setUp(self):
+        offline = patch.dict("os.environ", ANTIGRAVITY_CLI="missing-cli")
+        offline.start()
+        self.addCleanup(offline.stop)
         self.wm = WorkflowManager()
 
     def test_save_and_get_workflow(self):
@@ -61,7 +65,7 @@ class TestWorkflowManager(unittest.TestCase):
 class TestConfigManager(unittest.TestCase):
     def test_load_and_save_settings(self):
         original = load_settings()
-        self.assertIn("llama_server_url", original)
+        self.assertNotIn("llama_server_url", original)
 
         save_settings({"mouse_speed": 0.42})
         self.assertEqual(get_setting("mouse_speed"), 0.42)

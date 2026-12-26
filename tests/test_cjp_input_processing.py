@@ -6,7 +6,7 @@ Verifies handling of complex multi-intent requests:
 
 import os
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from core.command_planner import (
     plan_command,
@@ -77,26 +77,16 @@ class TestInputLanguageProcessing(unittest.TestCase):
         self.assertEqual(steps[6]["action"], "launch_app")
         self.assertEqual(steps[6]["target"], "WhatsApp")
 
-    def test_save_word_docx_execution(self):
+    def test_save_word_docx_creates_evidence_based_task(self):
         o = Orchestrator()
-        test_file = "test_unit_cjp.docx"
-        if os.path.exists(test_file):
-            os.remove(test_file)
-        
-        try:
-            res = o.save_word_docx(test_file)
-            self.assertTrue(os.path.exists(test_file))
-            self.assertIn("test_unit_cjp.docx", res)
-
-            import docx
-            doc = docx.Document(test_file)
-            self.assertTrue(len(doc.paragraphs) > 3)
-            # Ensure CJP details or bullets exist
-            all_text = " ".join(p.text for p in doc.paragraphs)
-            self.assertTrue("CJP" in all_text or "PROTEST" in all_text)
-        finally:
-            if os.path.exists(test_file):
-                os.remove(test_file)
+        service = MagicMock()
+        service.create.return_value = {'id': 'test-task'}
+        with patch('core.agent.service.get_service', return_value=service):
+            result = o.save_word_docx('Research the CJP protest and export DOCX')
+        service.create.assert_called_once_with('Research the CJP protest and export DOCX', {'format': 'docx'})
+        self.assertIn('test-task', result)
+        with self.assertRaises(RuntimeError):
+            o._synthesize_factual_knowledge('CJP')
 
 
 if __name__ == "__main__":

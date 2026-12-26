@@ -19,16 +19,18 @@ from core.event_bus import event_bus, EVENT_SELF_HEALING, EVENT_STATE_VERIFIED
 pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0.2
 
+_mss_cls = getattr(mss, 'MSS', mss.mss)
+
 class OSSandbox:
     def __init__(self):
-        self.sct = mss.mss()
+        self.sct = _mss_cls()
         self.monitor = self.sct.monitors[1] # Primary monitor
 
     def grab_screen(self, output_path="logs/screenshot.png"):
         """Grabs the full screen and saves it."""
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         try:
-            with mss.mss() as sct:
+            with _mss_cls() as sct:
                 sct_img = sct.grab(self.monitor)
                 mss.tools.to_png(sct_img.rgb, sct_img.size, output=output_path)
         except Exception:
@@ -46,7 +48,7 @@ class OSSandbox:
         """Grabs a specific cropped region of the screen for two-pass zoom refinement."""
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         try:
-            with mss.mss() as sct:
+            with _mss_cls() as sct:
                 monitor_crop = {
                     "top": max(self.monitor["top"], int(self.monitor["top"] + y)), 
                     "left": max(self.monitor["left"], int(self.monitor["left"] + x)), 
@@ -84,22 +86,8 @@ class OSSandbox:
         safe_x = max(15, min(target_x, self.monitor["left"] + self.monitor["width"] - 15))
         safe_y = max(15, min(target_y, self.monitor["top"] + self.monitor["height"] - 15))
 
-        try:
-            start_x, start_y = pyautogui.position()
-        except Exception:
-            start_x, start_y = safe_x, safe_y
-
-        steps = max(1, int(duration * 30))
-        for i in range(1, steps + 1):
-            t = i / steps
-            ease_t = 3 * t**2 - 2 * t**3
-            cur_x = start_x + (safe_x - start_x) * ease_t
-            cur_y = start_y + (safe_y - start_y) * ease_t
-            try:
-                pyautogui.moveTo(int(cur_x), int(cur_y))
-            except Exception:
-                pass
-            time.sleep(duration / steps)
+        from core.pointer import move_to
+        move_to(safe_x, safe_y, duration)
 
     def safe_move_and_click(self, x, y, clicks=1):
         """

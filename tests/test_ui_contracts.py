@@ -28,7 +28,7 @@ class WorkspaceUIContracts(unittest.TestCase):
         self.addCleanup(self.client.close)
 
     def test_all_pages_render_with_shared_navigation_and_dialog(self):
-        for route in ('/', '/workflows', '/settings'):
+        for route in ('/', '/agent', '/workflows', '/settings'):
             with self.subTest(route=route):
                 response = self.client.get(route)
                 self.assertEqual(response.status_code, 200)
@@ -37,11 +37,64 @@ class WorkspaceUIContracts(unittest.TestCase):
                 self.assertIn('prefers-reduced-motion', response.text)
                 self.assertNotIn('fonts.googleapis.com', response.text)
 
-    def test_zero_temperature_survives_rendering(self):
-        self.client.post('/api/settings', json={'temperature': 0.0})
+    def test_recalibration_requires_local_action_and_desktop_acknowledgment(self):
+        from core.event_bus import event_bus, EVENT_VOICE_RECALIBRATE
+        self.assertIn('id="recalibrate-voice"', self.client.get("/settings").text)
+        url = "/api/settings/recalibrate-voice"
+        headers = {"X-Shadow-Action":"1"}
+        with patch.object(event_bus, "emit") as emit:
+            self.assertEqual(self.client.post(url).status_code, 403)
+            self.assertEqual(self.client.post(url, headers={**headers, "origin":"https://example.org"}).status_code, 403)
+            emit.assert_not_called()
+            emit.side_effect = lambda key, future: future.set_result("Busy")
+            self.assertEqual(self.client.post(url, headers=headers).status_code, 409)
+            emit.side_effect = lambda key, future: future.set_result("")
+            self.assertTrue(self.client.post(url, headers=headers).json()["ok"])
+            self.assertEqual(emit.call_args.args[0], EVENT_VOICE_RECALIBRATE)
+
+    def test_voice_input_modes_are_local_validated_and_persistent(self):
+        from core.event_bus import event_bus, EVENT_VOICE_INPUT
+        url = "/api/settings"
+        headers = {"X-Shadow-Action":"1"}
+        self.assertEqual(self.client.get(url).json()["voice_input"], "owner")
+        with patch.object(event_bus, "emit") as emit:
+            self.assertEqual(self.client.post(url,json={"voice_input":"anyone"}).status_code,403)
+            for mode in (False, "unknown", None):
+                self.assertEqual(self.client.post(url,json={"voice_input":mode},headers=headers).status_code,400)
+            emit.assert_not_called()
+            for mode in ("anyone", "off", "owner"):
+                response = self.client.post(url,json={"voice_input":mode},headers=headers)
+                self.assertEqual(response.status_code,200)
+                emit.assert_called_with(EVENT_VOICE_INPUT, mode)
+                self.assertEqual(self.client.get(url).json()["voice_input"],mode)
+                html = self.client.get("/settings").text.split('id="voice-input"',1)[1].split("</select>",1)[0]
+                self.assertIn(f'value="{mode}" selected',html)
+
+    def test_private_keyword_and_voice_settings(self):
+        from core import keywords
+        path = Path(self.temp.name)/"sample.md"
+        path.write_text("Thursday")
+        payload = {"keywords":{"my timetable":str(path)}, "answer_voice":"off"}
+        with patch.object(keywords,"FILE",path.with_suffix(".json")):
+            self.assertEqual(self.client.post("/api/settings",json=payload).status_code,403)
+            response = self.client.post("/api/settings",json=payload,headers={"X-Shadow-Action":"1"})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(keywords.load(),payload["keywords"])
+            self.assertNotIn(str(path),config_manager.load_settings().values())
+            html = self.client.get("/settings").text
+            self.assertIn("my timetable", html)
+            self.assertIn('value="off" selected',html)
+
+    def test_antigravity_settings(self):
         html = self.client.get('/settings').text
-        self.assertIn('value="0.0"', html)
-        self.assertEqual(self.client.get('/api/settings').json()['temperature'], 0)
+        self.assertIn('Google Antigravity', html)
+        self.assertNotIn('cfg-llama-url', html)
+        url = '/api/settings/test-antigravity'
+        self.assertEqual(self.client.post(url).status_code, 403)
+        with patch.dict('os.environ', ANTIGRAVITY_CLI='missing-cli'):
+            result = self.client.post(url, headers={'X-Shadow-Action': '1'})
+            self.assertEqual(result.status_code, 502)
+            self.assertIn('ANTIGRAVITY_CLI', result.json()['error'])
 
     def test_workflow_edit_preserves_uncommon_action_contract(self):
         response = self.client.post('/api/workflows', json={

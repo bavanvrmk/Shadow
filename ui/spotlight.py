@@ -1,27 +1,22 @@
-"""
-ui/spotlight.py — Shadow Automator Command Palette
-Built for Hacktoberfest Hack Day — Coimbatore 2026.
-Features:
-- Shared Studio Light, Warm Ivory, and Slate Dark presentation tokens
-- Restrained borders and clear keyboard selection states
-- Smooth open and close sliding fade animations
-- Themed status header and compact execution HUD
-- Keyboard-first navigation (Up/Down arrow nav, Tab auto-fill, Enter execute, Esc close)
-- Curated presets including WhatsApp 9-step automation, screen reading, and Outlook feedback
-- Real-time search filtering & category pills
-- Multi-stage execution telemetry drawer with stopwatch timer and visual thinking notes
-"""
+"""Compact Shadow command island and native task feedback."""
 
 import sys
+import math
 import os
 import queue
+import webbrowser
 import threading
 import time
 import customtkinter as ctk
+import tkinter as tk
+from tkinter import font as tkfont
 import keyboard
 
 # Ensure workspace root in path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from ui.task_popup import VoiceSubtitle, TaskPopup, manual_question
+from ui.voice import VoiceControls
+from core.voice import SPEECH_ACTIVITY
 
 try:
     from core.event_bus import (
@@ -30,7 +25,10 @@ try:
         EVENT_PROGRESS,
         EVENT_TASK_SUCCESS,
         EVENT_TASK_FAILED,
+        EVENT_TASK_STATUS,
         EVENT_VISUAL_THOUGHT,
+        EVENT_VOICE_RECALIBRATE,
+        EVENT_VOICE_INPUT,
     )
     HAS_EVENT_BUS = True
 except ImportError:
@@ -95,12 +93,12 @@ DEFAULT_ACTIONS = [
         "id": "whatsapp_msg",
         "category": "APPS",
         "icon": "💬",
-        "title": "WhatsApp: Send Message to Contact",
-        "command": "open whatsapp and search for pranav cceb and send hi",
-        "subtitle": "Search contact 'pranav cceb' & dispatch message via WhatsApp",
+        "title": "Open WhatsApp",
+        "command": "open WhatsApp",
+        "subtitle": "Explicit sends go directly to a verified saved chat",
         "badge": "WhatsApp",
         "badge_color": MINT_ACCENT,
-        "keywords": ["whatsapp", "pranav", "chat", "message", "send", "hi", "social"],
+        "keywords": ["whatsapp", "chat", "message", "send", "hi", "social"],
     },
     {
         "id": "screen_summary",
@@ -108,7 +106,7 @@ DEFAULT_ACTIONS = [
         "icon": "👁",
         "title": "Read & Summarize Screen Contents",
         "command": "read contents on the screen and summarize",
-        "subtitle": "Local Qwen2.5-VL Vision reads active windows & documents",
+        "subtitle": "Read window video locally and summarize the text",
         "badge": "Vision AI",
         "badge_color": YELLOW_ACCENT,
         "keywords": ["summarize", "read", "screen", "summary", "vision", "contents", "ocr"],
@@ -139,9 +137,9 @@ DEFAULT_ACTIONS = [
         "id": "email_hackathon_demo",
         "category": "EMAIL",
         "icon": "📧",
-        "title": "Send Email via Outlook to Evaluator",
-        "command": "Send an email using outlook to jp_vedaj@cb.amrita.edu about how good my hackathon demo was",
-        "subtitle": "To: jp_vedaj@cb.amrita.edu · Topic: Hackathon Demo Feedback",
+        "title": "Open Outlook",
+        "command": "Open Outlook",
+        "subtitle": "Start a new email task with your own recipient",
         "badge": "Outlook COM",
         "badge_color": YELLOW_ACCENT,
         "keywords": ["email", "outlook", "jp_vedaj", "demo", "amrita", "send", "mail", "hackathon"],
@@ -174,10 +172,10 @@ DEFAULT_ACTIONS = [
         "icon": "🖱",
         "title": "Autonomous Vision Grounding Click",
         "command": "Click the Save Changes button",
-        "subtitle": "Local Qwen2.5-VL Object Detection & AR Projection",
+        "subtitle": "Locate controls with Antigravity cloud vision",
         "badge": "Vision AI",
         "badge_color": CORAL_ACCENT,
-        "keywords": ["click", "vision", "grounding", "button", "save", "qwen"],
+        "keywords": ["click", "vision", "grounding", "button", "save", "antigravity"],
     },
     {
         "id": "system_taskmgr",
@@ -193,7 +191,7 @@ DEFAULT_ACTIONS = [
 ]
 
 SUGGESTION_CHIPS = [
-    ("💬 WhatsApp Pranav", "open whatsapp and search for pranav cceb and send hi"),
+    ("💬 Open WhatsApp", "open WhatsApp"),
     ("👁 Summarize Screen", "read contents on the screen and summarize"),
     ("📧 Outlook Evaluator", "Send an email using outlook to jp_vedaj@cb.amrita.edu about how good my hackathon demo was"),
     ("🐦 Twitter / X", "Open Twitter"),
@@ -210,387 +208,81 @@ CATEGORY_TABS = [
 ]
 
 
-class SpotlightUI(ctk.CTk):
+class SpotlightUI(VoiceControls, ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        # ── Window Chrome & Framing ──────────────────────────────
-        self.title("Shadow Automator — Spotlight")
+        self.title("Shadow")
+        self.withdraw()
         self.overrideredirect(True)
         self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.0)
-
-        self._W = min(840, self.winfo_screenwidth() - 40)
-        self._H_EXPANDED = 490
-        self._H_EXEC     = 240
-        self._HUD_W      = min(560, self.winfo_screenwidth() - 40)
-        self._HUD_H      = 54
-        self._current_h  = self._H_EXPANDED
-
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        self._pos_x = int(sw / 2 - self._W / 2)
-        self._pos_y = max(20, min(int(sh * 0.18), sh - self._H_EXPANDED - 40))
-        self._hud_x = int(sw / 2 - self._HUD_W / 2)
-        self._hud_y = 24
+        self.configure(fg_color=TRANSPARENT_KEY)
+        if sys.platform == "win32":
+            self.attributes("-transparentcolor", TRANSPARENT_KEY)
+        self._W = min(492, self.winfo_screenwidth() - 34)
+        self._pos_y = 18
+        self._width, self._height = self._W, 58
+        self.attributes("-alpha", .78)
+        self._motion_id = 0
+        self._notice = None
+        self._focus_pending = False
+        self._motion = motion_enabled()
+        self._task_popup = None
+        self._agent_task_id = None
         self.is_in_hud_mode = False
-        self.active_theme_key = "neo_brutalist"
-        self.current_theme = THEMES["neo_brutalist"]
-        self.configure(fg_color=self.current_theme["bg_card"])
-        ctk.set_appearance_mode("light")
-        self.geometry(f"{self._W}x{self._H_EXPANDED}+{self._pos_x}+{self._pos_y}")
-
-        # ── Main Floating Card Container (Smooth Edge Zero-Margin) ──
-        self.card = ctk.CTkFrame(
-            self,
-            fg_color=self.current_theme["bg_card"],
-            corner_radius=18,
-            border_width=BORDER_WIDTH,
-            border_color=self.current_theme["border_color"],
-        )
-        self.card.pack(fill="both", expand=True, padx=0, pady=0)
-        _enable_dwm_rounded_corners(self)
-
-        # ── Minimalist Running Popup HUD Container (Top of Screen) ──
-        self.hud_container = ctk.CTkFrame(self.card, fg_color="transparent")
-
-        self.hud_status_badge = ctk.CTkLabel(
-            self.hud_container,
-            text="⚡ RUNNING",
-            font=("Segoe UI", 10, "bold"),
-            text_color=self.current_theme["accent_text"],
-            fg_color=self.current_theme["accent"],
-            corner_radius=8,
-            padx=8,
-            pady=3,
-        )
-        self.hud_status_badge.pack(side="left", padx=(12, 10))
-
-        self.hud_text_box = ctk.CTkFrame(self.hud_container, fg_color="transparent")
-        self.hud_text_box.pack(side="left", fill="both", expand=True, padx=(0, 8))
-
-        self.hud_task_title = ctk.CTkLabel(
-            self.hud_text_box,
-            text="Task: Executing routine…",
-            font=("Segoe UI", 11, "bold"),
-            text_color=self.current_theme["text_main"],
-            anchor="w",
-        )
-        self.hud_task_title.pack(fill="x", pady=(1, 0))
-
-        self.hud_task_step = ctk.CTkLabel(
-            self.hud_text_box,
-            text="🔒 Grounding action on screen…",
-            font=("Segoe UI", 9),
-            text_color=self.current_theme["text_muted"],
-            anchor="w",
-        )
-        self.hud_task_step.pack(fill="x", pady=(0, 1))
-
-        self.hud_timer_lbl = ctk.CTkLabel(
-            self.hud_container,
-            text="⏱ 0.0s",
-            font=("JetBrains Mono", 10, "bold"),
-            text_color=self.current_theme["accent_text"],
-            fg_color=self.current_theme["accent"],
-            corner_radius=6,
-            padx=6,
-            pady=2,
-        )
-        self.hud_timer_lbl.pack(side="right", padx=(4, 6))
-
-        self.hud_cancel_btn = ctk.CTkButton(
-            self.hud_container,
-            text="✕",
-            width=24,
-            height=24,
-            corner_radius=12,
-            font=("Segoe UI", 10, "bold"),
-            fg_color="transparent",
-            hover_color=self.current_theme["bg_row_hover"],
-            text_color=self.current_theme["text_main"],
-            border_width=1,
-            border_color=self.current_theme["border_color"],
-            command=self._cancel_running_task,
-        )
-        self.hud_cancel_btn.pack(side="right", padx=(2, 10))
-
-        # ── Sleek Minimalist Micro-Header ─────────────────────────
-        self.top_header = ctk.CTkFrame(self.card, fg_color="transparent", height=22)
-        self.top_header.pack(fill="x", padx=18, pady=(10, 4))
-
-        self.title_badge = ctk.CTkLabel(
-            self.top_header,
-            text="SHADOW",
-            font=("Segoe UI", 10, "bold"),
-            text_color=self.current_theme["text_dim"],
-        )
-        self.title_badge.pack(side="left")
-
-        self.status_pill = ctk.CTkLabel(
-            self.top_header,
-            text="● READY",
-            font=("Segoe UI", 10, "bold"),
-            text_color=self.current_theme["mint"],
-            fg_color="transparent",
-            padx=4,
-            pady=0,
-        )
-        self.status_pill.pack(side="left", padx=(6, 0))
-
-        self.shortcut_hint = ctk.CTkLabel(
-            self.top_header,
-            text="Ctrl+Space Toggle  ·  Esc Dismiss",
-            font=("Segoe UI", 9),
-            text_color=self.current_theme["text_dim"],
-        )
-        self.shortcut_hint.pack(side="right")
-
-        # ── Streamlined Search Capsule Bar ────────────────────────
-        self.capsule_bar = ctk.CTkFrame(
-            self.card,
-            fg_color=self.current_theme["bg_entry"],
-            corner_radius=14,
-            height=46,
-            border_width=BORDER_WIDTH,
-            border_color=self.current_theme["border_color"],
-        )
-        self.capsule_bar.pack(fill="x", padx=16, pady=(2, 8))
-        self.capsule_bar.pack_propagate(False)
-
-        # Left (+) Action Menu Pill Button
-        self.plus_btn = ctk.CTkButton(
-            self.capsule_bar,
-            text="+",
-            width=30,
-            height=30,
-            corner_radius=15,
-            font=("Segoe UI", 16, "bold"),
-            fg_color=self.current_theme["accent"],
-            hover_color=self.current_theme["bg_row_hover"],
-            text_color=self.current_theme["accent_text"],
-            border_width=1,
-            border_color=self.current_theme["border_color"],
-            command=self._on_plus_click,
-        )
-        self.plus_btn.pack(side="left", padx=(6, 6))
-
-        # Center Search Entry Field
-        self.search_var = ctk.StringVar()
-        self.search_entry = ctk.CTkEntry(
-            self.capsule_bar,
-            textvariable=self.search_var,
-            height=38,
-            font=("Segoe UI", 14),
-            placeholder_text="Type intent, task, or website URL…",
-            placeholder_text_color=self.current_theme["text_muted"],
-            border_width=0,
-            fg_color="transparent",
-            text_color=self.current_theme["text_main"],
-        )
-        self.search_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-        # Clear Query Button (✕)
-        self.clear_btn = ctk.CTkButton(
-            self.capsule_bar,
-            text="✕",
-            width=24,
-            height=24,
-            corner_radius=12,
-            font=("Segoe UI", 10, "bold"),
-            fg_color=self.current_theme["bg_card"],
-            border_width=1,
-            border_color=self.current_theme["border_color"],
-            hover_color=self.current_theme["bg_row_hover"],
-            text_color=self.current_theme["text_main"],
-            command=self._clear_search,
-        )
-
-        # "🧠 Think" Toggle Button
-        self.think_mode = True
-        self.think_btn = ctk.CTkButton(
-            self.capsule_bar,
-            text="🧠 Think",
-            width=68,
-            height=28,
-            corner_radius=10,
-            font=("Segoe UI", 10, "bold"),
-            fg_color=self.current_theme["accent"],
-            border_width=1,
-            border_color=self.current_theme["border_color"],
-            hover_color=self.current_theme["bg_row_hover"],
-            text_color=self.current_theme["accent_text"],
-            command=self._toggle_think_mode,
-        )
-        self.think_btn.pack(side="right", padx=(4, 6))
-
-        # Dispatch Beacon Button (⚡ Run)
-        self.beacon_btn = ctk.CTkButton(
-            self.capsule_bar,
-            text="⚡",
-            width=32,
-            height=32,
-            corner_radius=16,
-            font=("Segoe UI Emoji", 13, "bold"),
-            fg_color=self.current_theme["accent"],
-            border_width=1,
-            border_color=self.current_theme["border_color"],
-            hover_color=self.current_theme["bg_row_hover"],
-            text_color=self.current_theme["accent_text"],
-            command=self.on_execute,
-        )
-        self.beacon_btn.pack(side="right", padx=(2, 6))
-
-        # ── Browse View Container ──
-        self.browse_container = ctk.CTkFrame(self.card, fg_color="transparent")
-        self.browse_container.pack(fill="both", expand=True, padx=0, pady=0)
-
-        # ── Clean Category Filter Strip ───────────────────────────
-        self.filter_bar = ctk.CTkFrame(self.browse_container, fg_color="transparent", height=28)
-        self.filter_bar.pack(fill="x", padx=16, pady=(0, 6))
-
+        self._expanded = False
+        self._drawer = False
+        self._progress = 0
+        self._step = ""
+        self._row_scale = 1
+        self._ink = "#0B0D16"
+        self._gold = "#FFD479"
         self.active_category = "ALL"
+        self.active_theme_key = ""
+        self.card = tk.Canvas(self, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
+        self.card.pack(fill="both", expand=True)
+        self.card.bind("<Button-1>", self._click)
+        self.card.bind("<Enter>", lambda _: self._expand(True))
+        self.card.bind("<Leave>", lambda _: self._expand(False))
+        self.card.bind("<Motion>", self._point)
+        self.search_var = tk.StringVar()
+        self.search_entry = tk.Entry(self.card, textvariable=self.search_var,
+            relief="flat", bd=0, highlightthickness=0, bg=self._ink, fg="#FAFAFB",
+            insertbackground=self._gold, selectbackground="#544A36",
+            selectforeground="#FFFFFF", font=("Segoe UI",-17))
+        self.suggestions_frame = tk.Frame(self.card, bd=0)
+        self.filter_bar = tk.Frame(self.card, bg=self._ink)
         self._filter_buttons = {}
-        for cat_key, cat_label in CATEGORY_TABS:
-            btn = ctk.CTkButton(
-                self.filter_bar,
-                text=cat_label,
-                font=("Segoe UI", 10, "bold"),
-                width=90,
-                height=28,
-                corner_radius=6,
-                fg_color=self.current_theme["accent"] if cat_key == "ALL" else self.current_theme["bg_card"],
-                border_width=1,
-                border_color=self.current_theme["border_color"],
-                hover_color=self.current_theme["accent"],
-                text_color=self.current_theme["accent_text"] if cat_key == "ALL" else self.current_theme["text_main"],
-                command=lambda k=cat_key: self._set_category(k),
-            )
-            btn.pack(side="left", padx=(0, 6))
-            self._filter_buttons[cat_key] = btn
-
-        # ── Suggestions Container ─────────────────────────────────
-        self.suggestions_frame = ctk.CTkFrame(self.browse_container, fg_color="transparent")
-        self.suggestions_frame.pack(fill="both", expand=True, padx=16, pady=(0, 6))
-
-        # ── Execution Telemetry Drawer (Hidden until running) ──────
-        self.exec_drawer = ctk.CTkFrame(
-            self.card,
-            fg_color="#FFFFFF",
-            corner_radius=16,
-            border_width=2,
-            border_color=BORDER_BLACK,
-        )
-
-        self.exec_header_row = ctk.CTkFrame(self.exec_drawer, fg_color="transparent")
-        self.exec_header_row.pack(fill="x", padx=16, pady=(12, 4))
-
-        self.exec_title_lbl = ctk.CTkLabel(
-            self.exec_header_row,
-            text="⚡ Executing Autonomous Routine…",
-            font=("Segoe UI", 14, "bold"),
-            text_color=TEXT_MAIN,
-        )
-        self.exec_title_lbl.pack(side="left")
-
-        self.exec_timer_lbl = ctk.CTkLabel(
-            self.exec_header_row,
-            text="⏱ 0.0s",
-            font=("Segoe UI", 12, "bold"),
-            fg_color=YELLOW_ACCENT,
-            corner_radius=6,
-            padx=8,
-            pady=2,
-            text_color=TEXT_MAIN,
-        )
-        self.exec_timer_lbl.pack(side="right")
-
-        # Step progression text
-        self.exec_step_lbl = ctk.CTkLabel(
-            self.exec_drawer,
-            text="🔒 Grounding action on screen…",
-            font=("Segoe UI", 12, "bold"),
-            text_color=TEXT_MAIN,
-            anchor="w",
-        )
-        self.exec_step_lbl.pack(fill="x", padx=18, pady=(4, 6))
-
-        # Visual Agent Reasoning Box
-        self.visual_thought_card = ctk.CTkFrame(
-            self.exec_drawer,
-            fg_color="#FFFDF0",
-            corner_radius=10,
-            border_width=1,
-            border_color=BORDER_BLACK,
-        )
-        self.visual_thought_card.pack(fill="x", padx=16, pady=(4, 8))
-
-        self.visual_thought_header = ctk.CTkFrame(self.visual_thought_card, fg_color="transparent")
-        self.visual_thought_header.pack(fill="x", padx=12, pady=(6, 2))
-
-        self.visual_thought_title = ctk.CTkLabel(
-            self.visual_thought_header,
-            text="🧠 Visual Observation & Grounding",
-            font=("Segoe UI", 11, "bold"),
-            text_color=TEXT_MAIN,
-        )
-        self.visual_thought_title.pack(side="left")
-
-        self.visual_delta_badge = ctk.CTkLabel(
-            self.visual_thought_header,
-            text="Screen Delta: 0.0%",
-            font=("Segoe UI", 10, "bold"),
-            text_color="#FFFFFF",
-            fg_color=MINT_ACCENT,
-            corner_radius=6,
-            padx=6,
-            pady=1,
-        )
-        self.visual_delta_badge.pack(side="right")
-
-        self.visual_thought_lbl = ctk.CTkLabel(
-            self.visual_thought_card,
-            text="UI state verified. Preparing next coordinate injection…",
-            font=("Segoe UI", 11),
-            text_color=TEXT_MUTED,
-            anchor="w",
-            wraplength=760,
-            justify="left",
-        )
-        self.visual_thought_lbl.pack(fill="x", padx=12, pady=(2, 8))
-
-        # ── Bottom Shortcut Helper Bar ────────────────────────────
-        self.footer = ctk.CTkFrame(self.card, fg_color="transparent", height=28)
-        self.footer.pack(fill="x", side="bottom", padx=20, pady=(4, 10))
-
-        lbl_nav = ctk.CTkLabel(
-            self.footer,
-            text="↑↓ Navigate   •   Tab Auto-fill   •   ↵ Run   •   Esc Close",
-            font=("Segoe UI", 10, "bold"),
-            text_color=TEXT_MUTED,
-        )
-        lbl_nav.pack(side="left")
-
-        lbl_info = ctk.CTkLabel(
-            self.footer,
-            text="Shadow Automator · Local workspace",
-            font=("Segoe UI", 10, "bold"),
-            text_color=TEXT_MAIN,
-        )
-        lbl_info.pack(side="right")
+        for key, label in CATEGORY_TABS:
+            button = tk.Button(self.filter_bar, text="All" if key=="ALL" else label.split()[-1],
+                relief="flat", bd=0, highlightthickness=0, padx=9, pady=3, cursor="hand2",
+                font=("Segoe UI",-12,"bold"), command=lambda k=key:self._set_category(k))
+            button.pack(side="left", padx=1)
+            self._filter_buttons[key] = button
+        tk.Button(self.filter_bar, text="History ↗", bg=self._ink, fg="#DBDCE2",
+                  activebackground=self._ink, activeforeground=self._gold,
+                  font=("Segoe UI",-12), bd=0, cursor="hand2", command=self._open_tasks).pack(side="right")
+        self.placeholder = tk.Label(self.card, text="Ask Shadow to do something…", bg=self._ink,
+                                    fg="#ACADB8", font=("Segoe UI",-16), cursor="xterm")
+        self.placeholder.bind("<Button-1>",lambda _: self.search_entry.focus_set())
 
         # ── State Machine ─────────────────────────────────────────
+        self._selected_by_key = False
         self.is_visible = False
         self.is_processing = False
         self.selected_index = 0
         self._row_widgets = []
+        self._row_pool = []
+
+        self._title_font = tkfont.Font(self, family="Segoe UI", size=-round(14*self._row_scale), weight="bold")
+        self._detail_font = tkfont.Font(self, family="Segoe UI", size=-round(12*self._row_scale))
         self._toggle_pending = False
-        self._start_time = None
+        self._start_time = time.monotonic()
         self._timer_job = None
-        self._is_animating = False
 
         # Event queue
         self._ui_events = queue.Queue()
+        self._init_voice()
 
         # Keyboard bindings
         self.search_entry.bind("<KeyRelease>", self._on_key_release)
@@ -598,104 +290,80 @@ class SpotlightUI(ctk.CTk):
         self.search_entry.bind("<Up>", self._on_key_up)
         self.search_entry.bind("<Tab>", self._on_key_tab)
         self.search_entry.bind("<Return>", self._on_key_return)
-        self.search_entry.bind("<Escape>", lambda e: self.hide_spotlight())
+        self.bind("<Escape>", lambda e: self._cancel_running_task() if self._task_popup else self.hide_spotlight())
 
         # Bind event bus
         if HAS_EVENT_BUS:
             event_bus.subscribe(EVENT_PROGRESS, self._on_progress)
             event_bus.subscribe(EVENT_TASK_SUCCESS, self._on_success)
             event_bus.subscribe(EVENT_TASK_FAILED, self._on_failure)
+            event_bus.subscribe(EVENT_TASK_STATUS, self._on_task_status)
             event_bus.subscribe(EVENT_VISUAL_THOUGHT, self._on_visual_thought)
+            event_bus.subscribe(EVENT_VOICE_RECALIBRATE,
+                                lambda result: self._ui_events.put(("voice_recalibrate", result)))
+            event_bus.subscribe(EVENT_VOICE_INPUT,
+                                lambda mode: self._ui_events.put(("voice_input", mode)))
 
         self._poll_toggle()
         self._reload_theme_from_settings()
         self.withdraw()
 
     # ── Theme Management ──────────────────────────────────────────
-    def apply_theme(self, theme_key: str):
-        if theme_key not in THEMES:
-            theme_key = "neo_brutalist"
-        self.active_theme_key = theme_key
-        t = THEMES[theme_key]
-        self.current_theme = t
+    def apply_theme(self, theme_key):
+        self.active_theme_key = theme_key if theme_key in THEMES else "neo_brutalist"
+        self.current_theme = THEMES[self.active_theme_key]
+        self.suggestions_frame.configure(bg=self.current_theme["bg_card"])
+        self._set_category(self.active_category)
+        for i in range(len(self._row_widgets)):
+            self._draw_row(i)
 
-        # Update root window background to match card (eliminates any halo)
-        self.configure(fg_color=t["bg_card"])
-
-        # Update card container
-        self.card.configure(fg_color=t["bg_card"], border_color=t["border_color"])
-
-        # Update top header
-        self.title_badge.configure(text_color=t["text_dim"])
-        self.status_pill.configure(text_color=t["mint"])
-        self.shortcut_hint.configure(text_color=t["text_dim"])
-
-        # Update capsule search bar
-        self.capsule_bar.configure(fg_color=t["bg_entry"], border_color=t["border_color"])
-        self.plus_btn.configure(
-            fg_color=t["accent"],
-            text_color=t["accent_text"],
-            border_color=t["border_color"],
-            hover_color=t["bg_row_hover"],
-        )
-        self.search_entry.configure(
-            text_color=t["text_main"],
-            placeholder_text_color=t["text_muted"],
-        )
-        self.clear_btn.configure(
-            fg_color=t["bg_card"],
-            text_color=t["text_main"],
-            border_color=t["border_color"],
-        )
-        self.think_btn.configure(
-            fg_color=t["accent"] if self.think_mode else t["bg_entry"],
-            text_color=t["accent_text"] if self.think_mode else t["text_muted"],
-            border_color=t["border_color"],
-        )
-        self.beacon_btn.configure(
-            fg_color=t["accent"],
-            text_color=t["accent_text"],
-            border_color=t["border_color"],
-        )
-
-        # Update category filters
-        for key, btn in self._filter_buttons.items():
-            is_active = (key == self.active_category)
-            btn.configure(
-                fg_color=t["accent"] if is_active else t["bg_card"],
-                border_color=t["border_color"],
-                text_color=t["text_main"],
-                hover_color=t["accent"],
-            )
-
-        # Update HUD popup widgets
-        self.hud_container.configure(fg_color=t["bg_card"])
-        self.hud_status_badge.configure(fg_color=t["accent"], text_color=t["accent_text"])
-        self.hud_task_title.configure(text_color=t["text_main"])
-        self.hud_task_step.configure(text_color=t["text_muted"])
-        self.hud_timer_lbl.configure(fg_color=t["accent"], text_color=t["accent_text"])
-        self.hud_cancel_btn.configure(
-            fg_color=t["bg_card"],
-            border_color=t["border_color"],
-            text_color=t["text_main"],
-            hover_color=t["bg_row_hover"],
-        )
-
-        # Keep execution details on the same palette as the search and HUD views.
-        self.exec_drawer.configure(fg_color=t["bg_card"], border_color=t["border_color"])
-        self.visual_thought_card.configure(fg_color=t["bg_entry"], border_color=t["border_color"])
-        for label in (self.exec_title_lbl, self.exec_step_lbl, self.visual_thought_title):
-            label.configure(text_color=t["text_main"])
-        self.visual_thought_lbl.configure(text_color=t["text_muted"], wraplength=self._W - 80)
-
-        # Update footer labels
-        for child in self.footer.winfo_children():
-            if isinstance(child, ctk.CTkLabel):
-                child.configure(text_color=t["text_main"])
-
-        # Update suggestions list
+    def _set_category(self, category_key):
+        self.active_category = category_key
+        for key, button in self._filter_buttons.items():
+            button.configure(bg="#393838" if key==category_key else self._ink,
+                             fg=self._gold if key==category_key else "#CBD0DA",
+                             activebackground="#34353A", activeforeground="#FFFFFF")
         self._update_suggestions()
-        _enable_dwm_rounded_corners(self)
+
+    def _point(self, event):
+        self.card.configure(cursor="hand2" if self.is_in_hud_mode or event.x > self._W-127 or event.x < 52 else "xterm")
+
+    def _click(self, event):
+        if self._voice_compact:
+            self.show_spotlight()
+            return
+        if self.is_in_hud_mode:
+            if self._width > 225 and event.x < 52:
+                self._toggle_voice()
+            elif self._expanded and event.x > self._width-43 and self._width > 250:
+                self._cancel_running_task()
+            else:
+                self._expand(True)
+        elif self._W-127 <= event.x < self._W-87 and event.y < 58:
+            self._toggle_voice()
+        elif event.x >= self._W-52 and event.y < 58:
+            if self.search_var.get().strip():
+                self.on_execute()
+            else:
+                self._toggle_drawer()
+        elif event.x < 52 or event.x >= self._W-87:
+            self._toggle_drawer()
+        else:
+            self.search_entry.focus_set()
+
+    def _toggle_drawer(self):
+        self._drawer = not self._drawer
+        self._resize_for_content(len(self._row_widgets))
+        self.search_entry.focus_set()
+
+    def _on_key_release(self, event):
+        if event.keysym not in ("Up","Down","Tab","Return","Escape"):
+            self._update_suggestions()
+            self._paint()
+
+    def _open_tasks(self):
+        from core.agent.workspace import task_url
+        webbrowser.open(task_url("").split("?")[0])
 
     def _reload_theme_from_settings(self):
         try:
@@ -706,69 +374,6 @@ class SpotlightUI(ctk.CTk):
         except Exception:
             pass
 
-    # ── Category Filtering ─────────────────────────────────────────
-    def _set_category(self, category_key: str):
-        self.active_category = category_key
-        t = self.current_theme
-        for key, btn in self._filter_buttons.items():
-            if key == category_key:
-                btn.configure(
-                    fg_color=t["accent"],
-                    text_color=t["accent_text"],
-                    border_color=t["border_color"],
-                )
-            else:
-                btn.configure(
-                    fg_color=t["bg_card"],
-                    text_color=t["text_main"],
-                    border_color=t["border_color"],
-                )
-        self._update_suggestions()
-
-    def _on_plus_click(self):
-        cats = [k for k, _ in CATEGORY_TABS]
-        idx = (cats.index(self.active_category) + 1) % len(cats)
-        self._set_category(cats[idx])
-
-    def _toggle_think_mode(self):
-        self.think_mode = not self.think_mode
-        t = self.current_theme
-        if self.think_mode:
-            self.think_btn.configure(
-                fg_color=t["accent"],
-                text_color=t["accent_text"],
-                border_color=t["border_color"],
-            )
-        else:
-            self.think_btn.configure(
-                fg_color=t["bg_entry"],
-                text_color=t["text_muted"],
-                border_color=t["border_color"],
-            )
-
-    def _on_chip_click(self, cmd: str):
-        self.search_var.set(cmd)
-        self._execute_command_text(cmd)
-
-    def _clear_search(self):
-        self.search_var.set("")
-        self.clear_btn.pack_forget()
-        self.search_entry.focus_set()
-        self._update_suggestions()
-
-    def _on_key_release(self, event):
-        if event.keysym in ("Up", "Down", "Tab", "Return", "Escape"):
-            return
-        query = self.search_var.get().strip()
-        if query:
-            if not self.clear_btn.winfo_ismapped():
-                self.clear_btn.pack(side="right", padx=(0, 6), before=self.think_btn)
-        else:
-            if self.clear_btn.winfo_ismapped():
-                self.clear_btn.pack_forget()
-        self._update_suggestions()
-
-    # ── Suggestions Rendering ──────────────────────────────────────
     def _update_suggestions(self):
         query = self.search_var.get().strip().lower()
         cat = self.active_category
@@ -788,146 +393,227 @@ class SpotlightUI(ctk.CTk):
                     continue
             filtered.append(item)
 
-        # Clear existing rows
-        for w in self.suggestions_frame.winfo_children():
-            w.destroy()
-        self._row_widgets = []
-        self.selected_index = 0
-
-        if not filtered and query:
-            # Custom command fallback item
-            custom_item = {
-                "id": "custom_run",
-                "category": "CUSTOM",
-                "icon": "⚡",
-                "title": f"Execute Intent: \"{self.search_var.get().strip()}\"",
-                "command": self.search_var.get().strip(),
-                "subtitle": "Deconstruct customer prompt & run local automation pipeline",
-                "badge": "Custom",
-                "badge_color": self.current_theme["accent"],
-            }
-            filtered = [custom_item]
+        raw = self.search_var.get().strip()
+        if query and not filtered:
+            filtered = [{
+                "id": "custom_run", "category": "CUSTOM", "icon": "✦",
+                "title": raw, "command": raw,
+                "subtitle": "Antigravity will plan the steps and check the active window",
+                "badge": "Desktop agent",
+            }]
 
         t = self.current_theme
         max_rows = max(1, min(5, (self.winfo_screenheight() - self._pos_y - 200) // 54))
-        for idx, item in enumerate(filtered[:max_rows]):
-            is_first = (idx == 0)
-            row_frame = ctk.CTkFrame(
-                self.suggestions_frame,
-                fg_color=t["bg_row_active"] if is_first else t["bg_row"],
-                corner_radius=12,
-                height=52,
-                border_width=1,
-                border_color=t["border_color"],
-            )
-            row_frame.pack(fill="x", pady=2)
-            row_frame.pack_propagate(False)
-
-            # Left Icon
-            icon_lbl = ctk.CTkLabel(
-                row_frame,
-                text=item["icon"],
-                font=("Segoe UI Emoji", 16),
-                width=34,
-            )
-            icon_lbl.pack(side="left", padx=(10, 6))
-
-            # Texts block
-            text_block = ctk.CTkFrame(row_frame, fg_color="transparent")
-            text_block.pack(side="left", fill="both", expand=True, pady=6)
-
-            title_lbl = ctk.CTkLabel(
-                text_block,
-                text=item["title"],
-                font=("Segoe UI", 13, "bold"),
-                text_color=t["text_main"],
-                anchor="w",
-            )
-            title_lbl.pack(fill="x")
-
-            subtitle_lbl = ctk.CTkLabel(
-                text_block,
-                text=item["subtitle"],
-                font=("Segoe UI", 11),
-                text_color=t["text_muted"],
-                anchor="w",
-            )
-            subtitle_lbl.pack(fill="x")
-
-            # Right badge & run tag
-            right_frame = ctk.CTkFrame(row_frame, fg_color="transparent")
-            right_frame.pack(side="right", padx=(8, 12))
-
-            badge_lbl = ctk.CTkLabel(
-                right_frame,
-                text=item.get("badge", "Action"),
-                font=("Segoe UI", 10, "bold"),
-                fg_color=t["bg_row_hover"],
-                text_color=t["text_muted"],
-                corner_radius=6,
-                padx=8,
-                pady=1,
-            )
-            badge_lbl.pack(side="left", padx=(0, 8))
-
-            run_lbl = ctk.CTkLabel(
-                right_frame,
-                text="↵ RUN",
-                font=("Segoe UI", 11, "bold"),
-                text_color=t["text_main"],
-            )
-            run_lbl.pack(side="right")
-
-            # Click binding
-            for widget in (row_frame, icon_lbl, text_block, title_lbl, subtitle_lbl, right_frame, badge_lbl, run_lbl):
-                widget.bind("<Button-1>", lambda e, c=item["command"]: self._execute_command_text(c))
-                widget.bind("<Enter>", lambda e, i=idx: self._select_row(i))
-
-            self._row_widgets.append({
-                "row": row_frame,
-                "title": title_lbl,
-                "subtitle": subtitle_lbl,
-                "run": run_lbl,
-                "item": item,
-            })
-
+        visible = filtered[:max_rows]
+        self._selected_by_key = False
+        for row in self._row_widgets[len(visible):]:
+            row["row"].pack_forget()
+        for idx, item in enumerate(visible):
+            if idx == len(self._row_pool):
+                canvas = tk.Canvas(self.suggestions_frame, height=round(54*self._row_scale), relief="flat", cursor="hand2",
+                                   highlightthickness=0, bd=0, bg=t["bg_card"])
+                canvas.bind("<Button-1>", lambda e, i=idx: self._execute_command_text(self._row_widgets[i]["item"]["command"]))
+                canvas.bind("<Enter>", lambda e, i=idx: self._select_row(i))
+                canvas.bind("<Configure>", lambda e, i=idx: self._draw_row(i))
+                self._row_pool.append({"row":canvas, "item":None})
+            row = self._row_pool[idx]
+            if not row["row"].winfo_manager():
+                row["row"].pack(fill="x", pady=1)
+            if row["item"] != item:
+                row["item"] = item
+                self._draw_row(idx)
+        self._row_widgets = self._row_pool[:len(visible)]
+        self._select_row(0)
         self._resize_for_content(len(self._row_widgets))
 
-    def _select_row(self, index: int):
+    @staticmethod
+    def _fit(text, font, width):
+        text = " ".join(text.split())[:400]
+        if font.measure(text) <= width:
+            return text
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if font.measure(text[:mid] + "…") <= width:
+                lo = mid
+            else:
+                hi = mid - 1
+        return text[:lo] + "…"
+
+    def _draw_row(self, index):
+        if index >= len(self._row_pool):
+            return
+        row = self._row_pool[index]
+        canvas, item = row["row"], row["item"]
+        t = self.current_theme
+        active = index == self.selected_index
+        scale = self._row_scale
+        w = canvas.winfo_width() / scale
+        if not item or w < 20:
+            return
+        canvas.delete("all")
+        color = t["bg_row_active"] if active else t["bg_row"]
+        canvas.create_rectangle(0,0,w,54,fill=t["bg_card"],outline="")
+        canvas.create_polygon(12,0,w-12,0,w,0,w,12,w,42,w,54,w-12,54,12,54,0,54,0,42,0,12,0,0,
+                              smooth=True, fill=color, outline="")
+        if active:
+            canvas.create_line(3,16,3,38,width=3,fill=t["accent"],capstyle="round")
+        canvas.create_text(27,27,text=item["icon"],font=("Segoe UI Emoji",-round(18*scale)),fill=t["text_main"])
+        badge = item.get("badge", "Action")
+        available = max(30,(w-116)*scale-self._detail_font.measure(badge))
+        for key, y, font, ink in (("title",17,self._title_font,"text_main"),
+                                   ("subtitle",37,self._detail_font,"text_muted")):
+            canvas.create_text(50,y,text=self._fit(item[key],font,available),anchor="w",font=font,fill=t[ink])
+        canvas.create_text(w-46,27,anchor="e",text=badge,font=self._detail_font,
+                           fill=t["mint"] if badge=="Review first" else t["text_muted"])
+        if active:
+            canvas.create_text(w-22,27,text="↵",font=("Segoe UI",-round(17*scale),"bold"),fill=t["text_main"])
+        canvas.scale("all", 0, 0, scale, scale)
+
+    def _select_row(self, index):
         if not self._row_widgets:
             return
-        t = self.current_theme
+        previous = self.selected_index
         self.selected_index = max(0, min(index, len(self._row_widgets) - 1))
-        for idx, rw in enumerate(self._row_widgets):
-            is_active = (idx == self.selected_index)
-            rw["row"].configure(
-                fg_color=t["bg_row_active"] if is_active else t["bg_row"],
-                border_color=t["border_color"],
-                border_width=1,
-            )
-            rw["title"].configure(text_color=t["text_main"])
-            rw["run"].configure(text_color=t["text_main"])
+        if previous != self.selected_index:
+            self._draw_row(previous)
+            self._draw_row(self.selected_index)
 
-    def _resize_for_content(self, row_count: int):
-        header_h = 76
-        filter_h = 32
-        footer_h = 34
-        row_h = 54
-        new_h = header_h + filter_h + (row_count * row_h) + footer_h + 12
-        self._resize_window(min(new_h, self._H_EXPANDED))
+    def _resize_for_content(self, count):
+        if not self.is_in_hud_mode and self.is_visible:
+            self._morph(self._W, 110 + count*56 if self._drawer else 58)
 
-    def _resize_window(self, height: int):
-        self._current_h = height
-        sw = self.winfo_screenwidth()
-        pos_x = int(sw / 2 - self._W / 2)
-        self.geometry(f"{self._W}x{height}+{pos_x}+{self._pos_y}")
-        _enable_dwm_rounded_corners(self)
+    def _morph(self, width, height, closing=False):
+        self._motion_id += 1
+        token = self._motion_id
+        w0,h0 = self._width,self._height
+        started = time.perf_counter()
+        def frame():
+            if token != self._motion_id:
+                return
+            elapsed = time.perf_counter() - started
+            t = min(1, elapsed / .19) if self._motion and (w0,h0)!=(width,height) else 1
+            eased = 1 - (1-t)**4
+            w = self._width = round(w0+(width-w0)*eased)
+            h = self._height = round(h0+(height-h0)*eased)
+            x = (self.winfo_screenwidth()-w)//2
+            tk.Wm.wm_geometry(self, f"{w}x{h}+{x}+{self._pos_y}")
+            self._paint()
+            if t < 1:
+                self.after(12, frame)
+            elif closing:
+                self.withdraw()
+            elif self._focus_pending and not self.is_in_hud_mode:
+                self._focus_pending = False
+                self.search_entry.focus_set()
+        frame()
+
+    def _paint(self):
+        c = self.card
+        c.delete("all")
+        w,h = self._width,self._height
+        radius = min(28,h//2-1,w//2-1)
+        corners = ((w-1-radius,radius+1,-90), (w-1-radius,h-1-radius,0),
+                   (radius+1,h-1-radius,90), (radius+1,radius+1,180))
+        outline = [(cx+radius*math.cos(math.radians(angle)), cy+radius*math.sin(math.radians(angle)))
+                   for cx,cy,start in corners for angle in range(start,start+91,6)]
+        c.create_polygon(outline,fill=self._ink,outline="#555969")
+        busy = self.is_in_hud_mode
+        if busy or w < self._W-3 or not self.is_visible:
+            self.search_entry.place_forget()
+            self.placeholder.place_forget()
+            self.filter_bar.place_forget()
+            self.suggestions_frame.place_forget()
+        else:
+            self.search_entry.place(x=54,y=12,width=w-182,height=34)
+            self.placeholder.configure(text=self._voice_label() or "Ask Shadow to do something…")
+            if self.search_var.get():
+                self.placeholder.place_forget()
+            else:
+                self.placeholder.place(x=57,y=13,height=32)
+                self.placeholder.lift()
+            x = w-107
+            ink = "#67EAC4" if self.listener.ready else (self._gold if self.listener.active else "#C1C7D5")
+            if self.listener.active:
+                c.create_oval(x-17,12,x+17,46,fill="#173F3A",outline="")
+            c.create_oval(x-4,17,x+4,31,fill=ink,outline="")
+            c.create_arc(x-8,19,x+8,35,start=180,extent=180,style="arc",outline=ink,width=2)
+            c.create_line(x,35,x,39,fill=ink,width=2)
+            c.create_line(x-4,39,x+4,39,fill=ink,width=2)
+            offset = 3 if self._drawer else -3
+            c.create_line(w-76,29+offset,w-70,29-offset,w-64,29+offset,
+                          fill="#BFC0CA",width=2,capstyle="round",joinstyle="round")
+            c.create_oval(w-48,11,w-12,47,fill=self._gold,outline="")
+            c.create_text(w-30,28,text="↑" if self.search_var.get().strip() else "+",
+                          font=("Segoe UI",-21,"bold"),fill=self._ink)
+            if self._drawer and h > 103:
+                self.filter_bar.place(x=15,y=58,width=w-30,height=30)
+                self.suggestions_frame.place(x=16,y=95,width=w-32,height=h-110 if h>110 else 1)
+            else:
+                self.filter_bar.place_forget()
+                self.suggestions_frame.place_forget()
+        center = min(w//2,30)
+        y = h//2 if busy or w < self._W-3 else 29
+        self._bars = [c.create_line(center+i*5,y-a,center+i*5,y+a,width=3,
+                                    capstyle="round",fill="#67EAC4" if self.listener.ready else self._gold)
+                      for i,a in zip(range(-2,3),(3,7,10,6,3))]
+        if busy and self._notice and w > 225:
+            c.create_text(52,y,anchor="w",text=self._fit(self._step,self._title_font,w-69),
+                          font=self._title_font,fill="#F3F4F7")
+        elif busy and w > 225:
+            c.create_text(57,y-8,anchor="w",text=self._fit(self._step,self._title_font,w-146),
+                          font=self._title_font,fill="#F3F4F7")
+            c.create_text(57,y+10,anchor="w",text=self._voice_label() or ("Shadow   ·   Working" if self.is_processing else "Shadow   ·   Waiting"),
+                          font=self._detail_font,fill="#B8BCC7")
+            c.create_text(w-23,y,text="×",font=("Segoe UI",-22),fill="#EDEEF2")
+            c.create_text(w-48,y,anchor="e",tags="time",text="",font=self._detail_font,fill=self._gold)
+        if busy and self.is_processing and self._progress:
+            c.create_line(20,h-5,20+max(1,w-40)*self._progress,h-5,
+                          width=2,fill=self._gold,capstyle="round")
+
+    def _expand(self, expanded):
+        if self.is_in_hud_mode and self.is_processing and expanded != self._expanded:
+            self._expanded = expanded
+            self._morph(380 if expanded else 60, 56 if expanded else 42)
+
+    def _tick_timer(self):
+        if self._timer_job:
+            self.after_cancel(self._timer_job)
+            self._timer_job = None
+        if not self.is_processing:
+            return
+        elapsed = time.monotonic()-self._start_time
+        if self._motion:
+            for i,bar in enumerate(self._bars):
+                a = 2 + 7*(.5+.5*math.sin(elapsed*7-i*1.25))
+                x,y = 20+i*5,self._height//2
+                self.card.coords(bar,x,y-a,x,y+a)
+        self.card.itemconfigure("time", text=f"{elapsed:.0f}s")
+        self._timer_job = self.after(24 if self._motion else 500,self._tick_timer)
+
+    def _show_execution_view(self, command):
+        self.is_in_hud_mode = True
+        self._drawer = self._expanded = False
+        self._step = "Thinking…"
+        self._progress = 0
+        self.search_entry.configure(state="disabled")
+        self._morph(60,42)
+        self._tick_timer()
+
+    def _cancel_running_task(self):
+        if self._task_popup:
+            self._respond_to_task(self._agent_task_id, "cancel", {})
+        elif self.is_processing or self._paused:
+            self._heard("stop")
 
     # ── Keyboard Navigation Handlers ───────────────────────────────
     def _on_key_down(self, event):
         if not self._row_widgets:
             return "break"
         new_idx = (self.selected_index + 1) % len(self._row_widgets)
+        if not self._drawer:
+            self._toggle_drawer()
+        self._selected_by_key = True
         self._select_row(new_idx)
         return "break"
 
@@ -935,6 +621,9 @@ class SpotlightUI(ctk.CTk):
         if not self._row_widgets:
             return "break"
         new_idx = (self.selected_index - 1) % len(self._row_widgets)
+        if not self._drawer:
+            self._toggle_drawer()
+        self._selected_by_key = True
         self._select_row(new_idx)
         return "break"
 
@@ -943,8 +632,7 @@ class SpotlightUI(ctk.CTk):
             chosen = self._row_widgets[self.selected_index]["item"]["command"]
             self.search_var.set(chosen)
             self.search_entry.icursor("end")
-            if not self.clear_btn.winfo_ismapped():
-                self.clear_btn.pack(side="right", padx=(0, 6), before=self.think_btn)
+            self._paint()
             self._update_suggestions()
         return "break"
 
@@ -955,171 +643,63 @@ class SpotlightUI(ctk.CTk):
     # ── Execution Pipeline Dispatch ────────────────────────────────
     def on_execute(self):
         typed = self.search_var.get().strip()
-        if 0 <= self.selected_index < len(self._row_widgets):
-            command = self._row_widgets[self.selected_index]["item"]["command"]
-            if typed and not any(typed.lower() in self._row_widgets[self.selected_index]["item"][k].lower() for k in ("command", "title", "subtitle")):
-                command = typed
-        elif typed:
+        if typed and not self._selected_by_key:
             command = typed
+        elif 0 <= self.selected_index < len(self._row_widgets):
+            command = self._row_widgets[self.selected_index]["item"]["command"]
         else:
             return
-        self._execute_command_text(command)
+        self._execute_command_text(command, reply_to=self._follow_up(command))
 
-    def _execute_command_text(self, command: str):
-        if self.is_processing or not command:
+    def _execute_command_text(self, command: str, *, voice=False, reply_to=None):
+        if self.is_processing or self._paused or self._task_popup or not command:
             return
 
+        self._dismiss_answer()
         self.is_processing = True
-        self._start_time = time.time()
+        self._agent_task_id = None
+        self._notice = None
+        self._requested_command = command
+        self._start_time = time.monotonic()
         self._show_execution_view(command)
 
         if HAS_EVENT_BUS:
             threading.Thread(
-                target=lambda: event_bus.emit(EVENT_TASK_START, {"command": command}),
+                target=lambda: event_bus.emit(EVENT_TASK_START, {"command": command, "origin": getattr(self, "_origin", None), "voice":voice, "reply_to":reply_to}),
                 daemon=True,
             ).start()
         else:
-            threading.Thread(target=self._mock_run, args=(command,), daemon=True).start()
+            self._on_failure({"error": "Agent event service is unavailable. No task was executed."})
 
-    def _show_execution_view(self, command: str):
-        t = self.current_theme
-        disp_cmd = command if len(command) <= 42 else command[:39] + "…"
-
-        self.is_in_hud_mode = True
-        self.search_entry.configure(state="disabled")
-
-        # Configure Running HUD widgets
-        self.hud_task_title.configure(text=f"Task: {disp_cmd}", text_color=t["text_main"])
-        self.hud_task_step.configure(text="🔒 Grounding action on screen…", text_color=t["text_muted"])
-        self.hud_status_badge.configure(text="⚡ RUNNING", fg_color=t["accent"], text_color=t["accent_text"])
-        self.hud_timer_lbl.configure(text="⏱ 0.0s", fg_color=t["accent"], text_color=t["accent_text"])
-
-        # Also configure full exec drawer labels
-        self.exec_title_lbl.configure(text=f"⚡ Executing: {disp_cmd}", text_color=t["text_main"])
-        self.exec_step_lbl.configure(text="🔒 Grounding action on screen…", text_color=t["text_main"])
-        self.status_pill.configure(text="🔥 EXECUTING ROUTINE", fg_color=t["accent"], text_color=t["accent_text"])
-
-        # Hide full modal views
-        self.top_header.pack_forget()
-        self.capsule_bar.pack_forget()
-        self.browse_container.pack_forget()
-        self.footer.pack_forget()
-        self.exec_drawer.pack_forget()
-
-        # Mount HUD container inside card
-        self.hud_container.pack(fill="both", expand=True, padx=4, pady=4)
-
-        # Smooth conversion animation to small running popup at top of screen
-        self._animate_geometry_transition(to_hud=True)
-
-        self._tick_timer()
-
-    def _cancel_running_task(self):
-        self.is_processing = False
-        t = self.current_theme
-        self.hud_status_badge.configure(text="⏹ STOPPED", fg_color=t["coral"], text_color="#fff")
-        self.hud_task_step.configure(text="Operation stopped by user.")
-        self.after(500, self._restore_search_view)
-
-    def _animate_geometry_transition(self, to_hud: bool, on_complete=None):
-        """
-        Smooth conversion animation between:
-        - Center expanded modal: (self._W, self._H_EXPANDED, self._pos_x, self._pos_y)
-        - Top running popup HUD: (self._HUD_W, self._HUD_H, self._hud_x, self._hud_y)
-        """
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-
-        target_w = self._HUD_W if to_hud else self._W
-        target_h = self._HUD_H if to_hud else self._H_EXPANDED
-        target_x = int(sw / 2 - target_w / 2)
-        target_y = self._hud_y if to_hud else int(sh * 0.20)
-
-        try:
-            start_w = self.winfo_width()
-            start_h = self.winfo_height()
-            start_x = self.winfo_x()
-            start_y = self.winfo_y()
-        except Exception:
-            start_w = self._W if to_hud else self._HUD_W
-            start_h = self._H_EXPANDED if to_hud else self._HUD_H
-            start_x = self._pos_x if to_hud else target_x
-            start_y = self._pos_y if to_hud else target_y
-
-        if start_w < 50 or start_h < 30:
-            start_w = self._W if to_hud else self._HUD_W
-            start_h = self._H_EXPANDED if to_hud else self._HUD_H
-            start_x = self._pos_x if to_hud else target_x
-            start_y = self._pos_y if to_hud else target_y
-
-        start_time = time.perf_counter()
-        duration = 0.16  # 160ms smooth geometry morph
-
-        def _step():
-            now = time.perf_counter()
-            elapsed = now - start_time
-            tau = min(1.0, elapsed / duration if motion_enabled() else 1.0)
-
-            # Quintic smooth ease-out curve
-            ease = 1.0 - (1.0 - tau) ** 4
-            cur_w = int(start_w + (target_w - start_w) * ease)
-            cur_h = int(start_h + (target_h - start_h) * ease)
-            cur_x = int(start_x + (target_x - start_x) * ease)
-            cur_y = int(start_y + (target_y - start_y) * ease)
-            try:
-                self.geometry(f"{cur_w}x{cur_h}+{cur_x}+{cur_y}")
-            except Exception:
-                pass
-
-            if tau < 1.0:
-                self.after(8, _step)
-            else:
-                try:
-                    self.geometry(f"{target_w}x{target_h}+{target_x}+{target_y}")
-                except Exception:
-                    pass
-                if on_complete:
-                    on_complete()
-                _enable_dwm_rounded_corners(self)
-
-        _step()
-
-    def _tick_timer(self):
-        if not self.is_processing:
-            return
-        if self._start_time:
-            elapsed = time.time() - self._start_time
-            lbl_text = f"⏱ {elapsed:.1f}s"
-            self.exec_timer_lbl.configure(text=lbl_text)
-            self.hud_timer_lbl.configure(text=lbl_text)
-        self._timer_job = self.after(100, self._tick_timer)
-
-    def _mock_run(self, query):
-        mock_steps = [
-            "🔒 Grounding action on screen…",
-            "🖱 Injecting sandboxed click action…",
-            "📊 Verifying post-action visual state…",
-        ]
-        for step in mock_steps:
-            time.sleep(0.7)
-            self._ui_events.put(("step", step))
-        time.sleep(0.4)
-        self._ui_events.put(("success", {"summary": query, "roi_msg": "Saved 3.0m | $0.01"}))
-
-    # ── Event Bus Callbacks (Thread-Safe Queue) ─────────────────────
     def _on_progress(self, data):
+        if (data or {}).get('task_id'):
+            if not getattr(self,'_agent_task_id',None) and data.get('objective')==getattr(self,'_requested_command',None):
+                self._agent_task_id = data['task_id']
+                self._ui_events.put(("voice_bound",None))
+            if data['task_id']!=getattr(self,'_agent_task_id',None):
+                if data.get('desktop') and not self.is_in_hud_mode and self.is_visible:
+                    self._ui_events.put(("dismiss", None))
+                return
+            if data.get("objective") and getattr(self._task_popup,"contact",None) and self.is_processing:
+                self._requested_command = data["objective"]
         step_text = (data or {}).get("step", "")
-        self._ui_events.put(("step", step_text))
+        self._ui_events.put(("step", (step_text, (data or {}).get("progress",0))))
+        if (data or {}).get("preview"):
+            self._ui_events.put(("preview", data["task_id"]))
 
     def _on_success(self, data):
         data = data or {}
-        self._ui_events.put(("success", {
-            "summary": data.get("summary", "Task complete"),
-            "roi": data.get("roi_msg", "Saved 3.0m | $0.01"),
-        }))
+        if data.get('task_id') and data['task_id']!=getattr(self,'_agent_task_id',None): return
+        self._ui_events.put(("success", data))
 
     def _on_failure(self, data):
+        if (data or {}).get('task_id') and data['task_id']!=getattr(self,'_agent_task_id',None): return
         self._ui_events.put(("failure", (data or {}).get("error", "Unknown error")))
+
+    def _on_task_status(self, data):
+        if (data or {}).get('task_id') != getattr(self, '_agent_task_id', None):
+            return
+        self._ui_events.put(('task_status', data))
 
     def _on_visual_thought(self, data):
         self._ui_events.put(("visual_thought", data))
@@ -1131,81 +711,214 @@ class SpotlightUI(ctk.CTk):
             except queue.Empty:
                 return
 
-            if kind == "step":
-                self.exec_step_lbl.configure(text=data)
-                self.hud_task_step.configure(text=str(data)[:55])
+            if kind.startswith("voice_") or kind=="speech":
+                self._voice_event(kind,data)
+            elif self._voice_interrupt and kind in ("success","failure","task_status"):
+                if kind == "failure" and not self._agent_task_id:
+                    self._voice_interrupt = None
+                    self._handle_pipeline_failure(data)
+                continue
+            elif kind == "dismiss":
+                self.hide_spotlight()
+            elif kind == "step":
+                self._step,self._progress = data
+                self._paint()
+            elif kind == "preview" and data == self._agent_task_id:
+                self._expanded = True
+                self._morph(min(620, max(380, self._title_font.measure(self._step)+154)), 56)
             elif kind == "visual_thought":
-                thought = (data or {}).get("thought", "")
-                diff_pct = (data or {}).get("diff_pct", 0.0)
-                if thought:
-                    self.visual_thought_lbl.configure(text=f"Thought: {thought}")
-                    self.visual_delta_badge.configure(text=f"Delta: {diff_pct}%")
-                    self.hud_task_step.configure(text=f"🧠 {thought[:48]}…")
+                self._step = (data or {}).get("thought", self._step)
+                self._paint()
             elif kind == "success":
                 self._handle_pipeline_success(data)
             elif kind == "failure":
                 self._handle_pipeline_failure(data)
+            elif kind == "response":
+                self._finish_response(*data)
+            elif kind == "task_status":
+                self._handle_task_status(data)
+
+    def _close_task_popup(self):
+        if self._task_popup:
+            self.listener.reply_window = None
+            self._task_popup.destroy()
+            self._task_popup = None
+            if self._voice_suspended:
+                self._voice_suspended = False
+                self.listener.start()
+
+    def _handle_task_status(self, data):
+        if data['task_id'] != self._agent_task_id:
+            return
+        signature = (data["task_id"],data["status"],data.get("hint"),data.get("question"),(data.get("pending") or {}).get("key"),
+                     data.get("contact_prompt"))
+        if self._task_popup and getattr(self._task_popup,"signature",None)==signature:
+            return
+        self._close_task_popup()
+        self.is_processing = False
+        if self._timer_job:
+            self.after_cancel(self._timer_job)
+            self._timer_job = None
+        status = data['status']
+        if status == 'cancelled':
+            self._restore_search_view()
+            return
+        hint = data.get("hint", "")
+        if data.get("answer_error") and hint and status=="needs_input":
+            self._present_answer(hint)
+            return
+        if (status != "awaiting_approval" and not data.get("question") and not data.get("contact_prompt")
+                and not (status == "needs_input" and
+                         ("?" in hint or hint.startswith(("Several chats", "Sign in directly", "No matching chat"))))):
+            self._show_notice(hint or data.get("summary") or "Task stopped", 4300)
+            return
+        self._step = "Waiting for your response"
+        self._paint()
+        if status == "needs_input" and not manual_question(data):
+            self._task_popup = VoiceSubtitle(self, data)
+            self.listener.reply_window = object()
+        else:
+            if manual_question(data) and self.listener.active:
+                self._voice_suspended = self._listening_before_recalibration is not False
+                self._listening_before_recalibration = None
+                self.listener.stop()
+                if self._setup_panel:
+                    self._voice_setup("")
+            self._task_popup = TaskPopup(self, data, self._respond_to_task)
+        self._task_popup.signature = signature
+
+    def _respond_to_task(self, task_id, command, payload):
+        if task_id != self._agent_task_id or not self._task_popup or self.is_processing:
+            return
+        popup = self._task_popup
+        self.listener.reply_window = None
+        popup.withdraw()
+        self.is_processing = True
+        self._step = "Stopping…" if command == "cancel" else "Continuing…"
+        self._paint()
+        self._tick_timer()
+
+        def respond():
+            from core.agent.service import get_service
+            error = None
+            try:
+                service = get_service()
+                service.command(task_id, command, payload)
+            except Exception:
+                error = "This response could not be applied. Check the current task."
+            self._ui_events.put(('response', (popup, command, error)))
+        threading.Thread(target=respond, daemon=True).start()
+
+    def _finish_response(self, popup, command, error):
+        if self._task_popup is not popup:
+            return
+        if error:
+            self.is_processing = False
+            if getattr(popup,"voice_reply",False):
+                self.listener.reply_window = object()
+            popup.deiconify()
+            popup.note.configure(text=error, text_color=self.current_theme['coral'])
+            return
+        self._close_task_popup()
+
+    def _show_notice(self, text, duration):
+        self._close_task_popup()
+        self.is_processing = False
+        self.is_in_hud_mode = True
+        self._notice = token = object()
+        self._step = text
+        self._morph(min(620, max(380, self._title_font.measure(text)+76)), 48)
+        def finish():
+            if self._notice is token:
+                self._restore_search_view()
+        self.after(duration, finish)
+
+    def _dismiss_answer(self):
+        from core import speaker
+        speaker.stop()
+        popup = getattr(self, "_answer_popup", None)
+        if popup:
+            self.listener.reply_window = None
+            self._answer_popup = None
+            self._answer_text = ""
+            self._answer_id = None
+            self._speech_overlap = None
+            popup.close()
+            self._paint()
+
+    def _pause_answer(self, pause):
+        if self._playback.finished.is_set():
+            if not pause:
+                self._replay_answer()
+            return
+        if pause:
+            self._playback.paused.set()
+        else:
+            self._playback.paused.clear()
+        self._paint()
+
+    def _replay_answer(self, delta=0):
+        from core import speaker
+        self._answer_rate = max(.8,min(1.2,self._answer_rate + delta))
+        self._playback = speaker.say(self._answer_text, rate=self._answer_rate)
+        self._answer_deadline = time.monotonic()+16
+
+    def _present_answer(self, text, task_id=None):
+        from core import speaker
+        from ui.answer import AnswerPanel
+        self._dismiss_answer()
+        self._restore_search_view()
+        self._answer_id = task_id
+        self._answer_text, self._answer_rate = text, 1.0
+        popup = self._answer_popup = AnswerPanel(text, self._dismiss_answer, motion=self._motion)
+        popup.show()
+        self.listener.reply_window = object()
+        self._playback = speaker.say(text)
+        self._answer_deadline = time.monotonic()+max(16,len(text)*.065)
+        self._paint()
+        def expire():
+            if self._answer_popup is not popup:
+                return
+            now = time.monotonic()
+            if not self._playback.finished.is_set() or self.listener.status in SPEECH_ACTIVITY:
+                self._answer_deadline = max(self._answer_deadline, now+16)
+            if now >= self._answer_deadline:
+                self._dismiss_answer()
+            else:
+                self.after(500, expire)
+        expire()
 
     def _handle_pipeline_success(self, data):
         self.is_processing = False
-        t = self.current_theme
-        summary = data.get("summary", "Task finished")
-        roi = data.get("roi", "Saved 3.0m | $0.01")
-
-        self.exec_step_lbl.configure(text=f"✅ {summary}")
-        self.status_pill.configure(text="✅ COMPLETED", fg_color=t["mint"], text_color="#fff")
-
-        # Update running popup HUD at top of screen
-        self.hud_status_badge.configure(text="✅ DONE", fg_color=t["mint"], text_color="#fff")
-        self.hud_task_title.configure(text=f"✅ {summary[:38]}")
-        self.hud_task_step.configure(text=f"🎉 {roi}")
-
-        self.after(1800, self._restore_search_view)
-        _show_ctk_toast(self, f"🎉 Routine Finished: {summary} • {roi}", color=t["mint"])
+        self._close_task_popup()
+        if data.get("spoken"):
+            self._present_answer(data["summary"],data.get("task_id"))
+        else:
+            self._show_notice(data.get("summary") or "Done", 1500)
 
     def _handle_pipeline_failure(self, error_msg):
-        self.is_processing = False
-        t = self.current_theme
-        self.exec_step_lbl.configure(text=f"❌ Failed: {error_msg}")
-        self.status_pill.configure(text="❌ FAILED", fg_color=t["coral"], text_color="#fff")
-
-        # Update running popup HUD at top of screen
-        self.hud_status_badge.configure(text="❌ ERROR", fg_color=t["coral"], text_color="#fff")
-        self.hud_task_title.configure(text="Automation Routine Error")
-        self.hud_task_step.configure(text=str(error_msg)[:48])
-
-        self.after(2200, self._restore_search_view)
-        _show_ctk_toast(self, f"⚠ Automation Error: {error_msg}", color=t["coral"])
+        self._show_notice(str(error_msg), 4300)
 
     def _restore_search_view(self):
-        if not self.is_in_hud_mode:
-            return
-        self._animate_geometry_transition(to_hud=False, on_complete=self._finish_restore_search_view)
-
-    def _finish_restore_search_view(self):
-        self.is_in_hud_mode = False
-        t = self.current_theme
-
-        self.hud_container.pack_forget()
-        self.exec_drawer.pack_forget()
-
-        self.top_header.pack(fill="x", padx=18, pady=(10, 4))
-        self.capsule_bar.pack(fill="x", padx=16, pady=(2, 8))
-        self.footer.pack(fill="x", side="bottom", padx=20, pady=(4, 10))
-        self.browse_container.pack(fill="both", expand=True, padx=0, pady=0)
-
+        import ctypes
+        if hasattr(ctypes, "windll"):
+            user = ctypes.windll.user32
+            handle = user.GetForegroundWindow()
+            if handle and handle != user.GetAncestor(self.winfo_id(), 2):
+                self._origin = handle
+        self._notice = None
+        self.is_in_hud_mode = self._expanded = False
+        self._agent_task_id = self._requested_command = None
         self.search_entry.configure(state="normal")
-        self.status_pill.configure(text="● READY", text_color=t["mint"])
+        self.search_var.set("")
         self._update_suggestions()
-        _enable_dwm_rounded_corners(self)
+        if self.is_visible:
+            self._focus_pending = True
+            self._morph(self._W,58)
 
-    # ── Hotkey Poller & Toggle ─────────────────────────────────────
-    # ── Hotkey Poller & Toggle ─────────────────────────────────────
     def request_toggle(self):
-        try:
-            self.after(0, self.toggle_spotlight)
-        except Exception:
-            self._toggle_pending = True
+        # Tk is pumped by Qt, so after() from the keyboard thread can block.
+        self._toggle_pending = True
 
     def _poll_toggle(self):
         try:
@@ -1221,201 +934,54 @@ class SpotlightUI(ctk.CTk):
             pass
 
     def toggle_spotlight(self):
-        if self.is_visible:
+        if self._task_popup:
+            self._task_popup.lift()
+            return
+        if self.is_visible and not self._voice_compact:
             self.hide_spotlight()
         else:
             self.show_spotlight()
 
     # ── Open & Close Animations (60+ FPS Fluid Motion Engine) ──────
     def show_spotlight(self):
-        """Ultra-smooth physics slide-in and opacity fade-in animation (60+ FPS)."""
+        self._voice_compact = False
         if self.is_visible:
             return
-
+        import ctypes
+        self._origin = ctypes.windll.user32.GetForegroundWindow() if hasattr(ctypes, "windll") else None
         self._reload_theme_from_settings()
-
-        if self.is_in_hud_mode:
-            self.overrideredirect(True)
-            self.deiconify()
-            self.attributes("-topmost", True)
-            self.attributes("-alpha", 0.98)
-            self.lift()
-            self.is_visible = True
-            return
-
-        self._is_animating = True
-        self.overrideredirect(True)
-
-        # Pre-seed suggestions before animation starts to prevent layout hitching
-        try:
-            self._update_suggestions()
-        except Exception:
-            pass
-
-        start_y = self._pos_y - 20
-        target_y = self._pos_y
-        self.geometry(f"{self._W}x{self._current_h}+{self._pos_x}+{start_y}")
-        self.attributes("-alpha", 0.05)
+        self._drawer = False
+        self._update_suggestions()
+        self.is_visible = True
+        self._focus_pending = True
+        self._width,self._height = 60,42
+        self._morph(self._W,58)
         self.deiconify()
-        self.attributes("-topmost", True)
         self.lift()
-        _enable_dwm_rounded_corners(self)
-
-        start_time = time.perf_counter()
-        duration = 0.15  # 150ms fluid glide
-
-        def _step():
-            if not self._is_animating:
-                return
-            now = time.perf_counter()
-            elapsed = now - start_time
-            tau = min(1.0, elapsed / duration if motion_enabled() else 1.0)
-
-            # Quintic smooth deceleration curve: 1 - (1 - t)^4
-            eased = 1.0 - (1.0 - tau) ** 4
-            alpha = round(0.05 + 0.93 * (1.0 - (1.0 - tau) ** 2), 3)
-            cur_y = int(start_y + (target_y - start_y) * eased)
-
-            try:
-                self.attributes("-alpha", alpha)
-                self.geometry(f"{self._W}x{self._current_h}+{self._pos_x}+{cur_y}")
-            except Exception:
-                pass
-
-            if tau < 1.0:
-                self.after(8, _step)
-            else:
-                try:
-                    self.attributes("-alpha", 0.98)
-                    self.geometry(f"{self._W}x{self._current_h}+{self._pos_x}+{target_y}")
-                except Exception:
-                    pass
-                self.is_visible = True
-                self._is_animating = False
-                try:
-                    self.focus_force()
-                    self.search_entry.focus_set()
-                except Exception:
-                    pass
-
-        _step()
+        self.focus_force()
+        self.search_entry.focus_set()
 
     def hide_spotlight(self):
-        """Ultra-smooth snappy slide-up and opacity dissolve (60+ FPS)."""
+        if getattr(self, "_answer_popup", None):
+            self._dismiss_answer()
+            return
         if self.is_in_hud_mode:
-            return
-
-        if not self.is_visible:
-            try:
-                self.withdraw()
-            except Exception:
-                pass
+            self._expand(not self._expanded)
+        elif self.is_visible and self.listener.active:
+            self._voice_compact = True
+            self._focus_pending = False
+            self._morph(60,42)
+        elif self.is_visible:
+            self._voice_compact = False
             self.is_visible = False
-            return
-
-        self._is_animating = True
-        start_y = self._pos_y
-        target_y = self._pos_y - 16
-
-        start_time = time.perf_counter()
-        duration = 0.11  # 110ms snappy dismiss
-
-        def _step():
-            now = time.perf_counter()
-            elapsed = now - start_time
-            tau = min(1.0, elapsed / duration if motion_enabled() else 1.0)
-
-            # Cubic ease-in curve for snappy dismissal: t^3
-            eased = tau ** 3
-            alpha = round(max(0.0, 0.98 * (1.0 - tau ** 2)), 3)
-            cur_y = int(start_y + (target_y - start_y) * eased)
-
-            try:
-                self.attributes("-alpha", alpha)
-                self.geometry(f"{self._W}x{self._current_h}+{self._pos_x}+{cur_y}")
-            except Exception:
-                pass
-
-            if tau < 1.0:
-                self.after(8, _step)
-            else:
-                try:
-                    self.attributes("-alpha", 0.0)
-                    self.withdraw()
-                except Exception:
-                    pass
-                self.is_visible = False
-                self._is_animating = False
-
-        _step()
+            self._morph(60,42,closing=True)
 
 
-# ─── Floating Toast Notification Helper ───────────────────────────
-class _CtkToast(ctk.CTkToplevel):
-    def __init__(self, parent, message, color=YELLOW_ACCENT):
-        super().__init__(parent)
-        self.overrideredirect(True)
-        self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.0)
-
-        sw = self.winfo_screenwidth()
-        W, H = min(540, sw - 32), 88
-        self.geometry(f"{W}x{H}+{int(sw/2 - W/2)}+26")
-        self.configure(fg_color=color)
-
-        frame = ctk.CTkFrame(
-            self,
-            fg_color=color,
-            corner_radius=14,
-            border_width=BORDER_WIDTH,
-            border_color=BORDER_BLACK,
-        )
-        frame.pack(fill="both", expand=True, padx=0, pady=0)
-        _enable_dwm_rounded_corners(self)
-
-        ctk.CTkLabel(
-            frame,
-            text=message,
-            font=("Segoe UI", 12, "bold"),
-            text_color="#202632" if color == YELLOW_ACCENT else "#FFFFFF",
-            wraplength=W - 32,
-        ).pack(expand=True)
-
-        if motion_enabled():
-            self._fade(0.0, 1)
-        else:
-            self.attributes("-alpha", 1.0)
-            self.after(5000, self.destroy)
-
-    def _fade(self, a, direction):
-        a = round(a + 0.12 * direction, 2)
-        a = max(0.0, min(1.0, a))
-        try:
-            self.attributes("-alpha", a)
-        except Exception:
-            return
-        if direction == 1 and a < 0.98:
-            self.after(16, self._fade, a, 1)
-        elif direction == 1:
-            self.after(5000, self._fade, a, -1)
-        elif a > 0.0:
-            self.after(16, self._fade, a, -1)
-        else:
-            try:
-                self.destroy()
-            except Exception:
-                pass
-
-
-def _show_ctk_toast(parent, message, color=YELLOW_ACCENT):
-    _CtkToast(parent, message, color)
-
-
-# ─── Global Hotkey Listener (Ctrl + Space) ────────────────────────
 def hotkey_listener(app):
     """Global Ctrl+Space listener."""
     if _listen_win32_hotkey(app):
         return
+    keyboard.add_hotkey("ctrl+shift+space", lambda: app._ui_events.put(("voice_toggle",None)), suppress=False)
     keyboard.add_hotkey("ctrl+space", app.request_toggle, suppress=False)
     print(">> [Hotkeys] Ctrl+Space hooked via keyboard listener.")
     keyboard.wait()
@@ -1439,6 +1005,7 @@ def _listen_win32_hotkey(app):
         print(f">> [Hotkeys] RegisterHotKey failed (error {err}). Falling back to keyboard hook.")
         return False
 
+    voice_key = user32.RegisterHotKey(None, 2, MOD_CONTROL | MOD_NOREPEAT | 0x0004, VK_SPACE)
     print(">> [Hotkeys] Ctrl+Space registered.")
 
     class POINT(ctypes.Structure):
@@ -1459,9 +1026,13 @@ def _listen_win32_hotkey(app):
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
                 app.request_toggle()
+            elif msg.message == WM_HOTKEY and msg.wParam == 2:
+                app._ui_events.put(("voice_toggle",None))
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
     finally:
+        if voice_key:
+            user32.UnregisterHotKey(None, 2)
         user32.UnregisterHotKey(None, HOTKEY_ID)
     return True
 

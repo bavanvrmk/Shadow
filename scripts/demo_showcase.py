@@ -15,7 +15,7 @@ from PyQt5.QtCore import QTimer
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from core.event_bus import event_bus, EVENT_PROGRESS, EVENT_OVERLAY_DRAW, EVENT_ACTION_EXECUTED, EVENT_TASK_SUCCESS, EVENT_SELF_HEALING
-from ui.overlay import AROverlay
+from ui.overlay import ShadowPointer
 from ui.toast import ToastManager, show_toast
 from src.architecture.database_logger import init_db, log_task_start, log_task_end
 from src.architecture.roi_calculator import calculate_financial_roi
@@ -103,17 +103,8 @@ def main():
 
     ToastManager()
 
-    overlay = AROverlay()
-
-    def pump_tk():
-        try:
-            overlay.update()
-        except Exception:
-            pass
-
-    tk_timer = QTimer()
-    tk_timer.timeout.connect(pump_tk)
-    tk_timer.start(16)
+    pointer = ShadowPointer()
+    event_bus.subscribe(EVENT_OVERLAY_DRAW, lambda data: pointer.motion.emit(.4))
 
     # Launch demo in background worker thread
     demo_thread = threading.Thread(target=run_automated_showcase, daemon=True)

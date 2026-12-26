@@ -3,7 +3,7 @@
     <div class="modal-header"><h3>Run a command</h3><button type="button" class="close-btn" aria-label="Close command dialog" onclick="closeCommandDialog()">&#215;</button></div>
     <label class="form-label" for="quick-command">What would you like to do?</label>
     <textarea id="quick-command" class="form-input" rows="3" required placeholder="For example, read the contents of my screen and summarize"></textarea>
-    <p class="command-hint">Commands act on your desktop. Review the target and any message before running.</p>
+    <p class="command-hint">Follow progress in Agent tasks. Explicit WhatsApp send requests submit directly to a verified chat.</p>
     <p class="inline-error" id="command-error" role="alert"></p>
     <div class="modal-actions"><button type="button" class="btn btn-secondary" onclick="closeCommandDialog()">Cancel</button><button id="command-submit" type="submit" class="btn">Run command</button></div>
     <div class="command-shortcut"><span>Desktop palette: <kbd>Ctrl Space</kbd></span><span><kbd>Esc</kbd> to close</span></div>
@@ -34,10 +34,10 @@ async function submitCommand(event) {
   const button = document.getElementById('command-submit');
   button.disabled = true; button.textContent = 'Starting…';
   try {
-    const response = await fetch('/api/spotlight/run', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command})});
+    const response = await fetch('/api/spotlight/run', {method:'POST',headers:{'Content-Type':'application/json','X-Shadow-Action':'1'},body:JSON.stringify({command})});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Unable to start. Please try again.');
-    closeCommandDialog(); showToast('Command submitted. Follow execution in Overview.');
+    closeCommandDialog(); location.href='/agent?task='+encodeURIComponent(data.task_id);
   } catch(error) { document.getElementById('command-error').textContent = error.message; }
   finally { button.disabled = false; button.textContent = 'Run command'; }
 }

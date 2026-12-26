@@ -4,11 +4,11 @@
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $Root
 
-$ModelName = "kv-ground-4b-q4_k_m.gguf"
+$ModelName = "Qwen3VL-4B-Instruct-Q4_K_M.gguf"
 $ProjName = "mmproj-Qwen3VL-4B-Instruct-F16.gguf"
 $Port = 8080
 $GpuLayers = 99
-$Context = 4096
+$Context = if ($env:CONTEXT_SIZE) { [int]$env:CONTEXT_SIZE } else { 8192 }
 
 function Find-RepoFile([string]$Name) {
     foreach ($dir in @("Models", "models")) {

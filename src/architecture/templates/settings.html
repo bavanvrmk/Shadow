@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Settings | Shadow Automator</title>
-    <meta name="description" content="Configuration workspace for local vision grounding models, mouse execution parameters, and air-gapped privacy settings.">
+    <meta name="description" content="Configuration workspace for Antigravity, mouse execution parameters, and privacy settings.">
     <script>
         function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
         (function() {
@@ -30,52 +30,23 @@
 
         <!-- Settings Cards Grid -->
         <div class="settings-grid">
-            <!-- Card 1: Vision Model & Local Server -->
+            <!-- Card 1: Antigravity -->
             <div class="settings-card">
                 <div class="card-header">
-                    <div class="card-title">👁 Local Vision & Inference</div>
-                    <span class="card-badge">Offline GPU</span>
+                    <div class="card-title">👁 Google Antigravity</div>
+                    <span class="card-badge">Cloud</span>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Llama.cpp Server Endpoint</label>
-                    <input type="url" required id="cfg-llama-url" class="form-input" value="{{ settings.llama_server_url or 'http://127.0.0.1:8080/v1' }}" placeholder="http://127.0.0.1:8080/v1">
-                    <div class="form-subtext">Endpoint used to connect to your inference server.</div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Model Identifier</label>
-                    <input type="text" required id="cfg-model-name" class="form-input" value="{{ settings.vision_model_name or 'Qwen2.5-VL-3B-Instruct (Q4_K_M)' }}" placeholder="Qwen2.5-VL-3B-Instruct">
+                    <div class="form-label">{{ settings.vision_model_name }}</div>
+                    <div class="form-subtext">Google receives task context, selected control labels, video metrics and requested text through your signed-in Antigravity CLI. Live video stays on this device. Run agy login to sign in. Testing sends a short text prompt.</div>
                 </div>
 
                 <div style="margin-top: 14px;">
                     <button class="btn btn-secondary" onclick="testConnection()" style="width: 100%; font-size: 13px;">
-                        <span>🔌 Test Vision Connection</span>
+                        <span>🔌 Test connection</span>
                     </button>
                     <div id="test-connection-status" style="margin-top: 8px; font-weight: 700; font-size: 12px; display: none;"></div>
-                </div>
-            </div>
-
-            <!-- Card 2: Hyperparameters & Vision Reasoning -->
-            <div class="settings-card">
-                <div class="card-header">
-                    <div class="card-title">🧠 Reasoning & Tokens</div>
-                    <span class="card-badge">Tuning</span>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Temperature: <span id="temp-display">{{ settings.temperature }}</span></label>
-                    <div class="form-range-container">
-                        <input type="range" id="cfg-temp" class="form-range" min="0.0" max="1.0" step="0.05" value="{{ settings.temperature }}" oninput="document.getElementById('temp-display').innerText = this.value; document.getElementById('temp-badge').innerText = this.value">
-                        <span class="range-val-badge" id="temp-badge">{{ settings.temperature }}</span>
-                    </div>
-                    <div class="form-subtext">Low temperature (0.0 - 0.2) ensures deterministic coordinate predictions.</div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label">Max Generation Tokens</label>
-                    <input required type="number" id="cfg-max-tokens" class="form-input" min="64" max="2048" step="1" value="{{ settings.max_tokens or 256 }}">
-                    <div class="form-subtext">Shorter token count gives faster visual click response times.</div>
                 </div>
             </div>
 
@@ -121,8 +92,8 @@
 
                 <div class="toggle-row">
                     <div class="toggle-info">
-                        <h4>Multi-Screenshot Visual Thinking</h4>
-                        <p>Verify visual delta between steps with vision model</p>
+                        <h4>Live window verification</h4>
+                        <p>Monitor the target window locally during new tasks and check changes alongside Windows controls.</p>
                     </div>
                     <label class="switch">
                         <input type="checkbox" id="cfg-visual-thinking" {% if settings.visual_thinking_enabled %}checked{% endif %}>
@@ -139,6 +110,32 @@
                     </select>
                     <div class="form-subtext">Preview applies immediately in this browser. Save to apply the theme to desktop Spotlight.</div>
                 </div>
+            </div>
+            <div class="settings-card" style="grid-column:1/-1">
+                <div class="card-header"><h3 class="card-title">Keywords</h3>
+                    <button type="button" class="btn" id="add-link">+ Add keyword</button>
+                </div>
+                <p class="form-subtext">Link a phrase to a local PDF, DOCX, XLSX, TXT, CSV or Markdown file. Shadow reads the file when you ask about the phrase. Relevant text goes to Antigravity.</p>
+                <div id="keyword-list"></div>
+            </div>
+            <div id="voice" class="settings-card" style="grid-column:1/-1">
+                <div class="card-header"><h3 class="card-title">Voice</h3>
+                    <button type="button" class="btn btn-secondary" id="recalibrate-voice">Recalibrate voice</button>
+                </div>
+                <label class="form-label" for="voice-input">Voice recognition</label>
+                <select class="form-input" id="voice-input" aria-describedby="voice-input-hint">
+                {% for key, title in [('owner','Only my voice'),('anyone','Any voice · skip speaker matching'),('off','Off · disable microphone input')] %}
+                    <option value="{{ key }}" {% if settings.voice_input == key %}selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+                </select>
+                <p id="voice-input-hint" class="form-subtext" style="margin-bottom:18px" aria-live="polite"></p>
+                <label class="form-label" for="answer-voice">Spoken answers</label>
+                <select class="form-input" id="answer-voice">
+                {% for key, title in [('supertonic','Supertonic 3 · conversational, 129 MB first download'),('windows','Windows English · lightweight'),('off','Text only')] %}
+                    <option value="{{ key }}" {% if settings.answer_voice == key %}selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+                </select>
+                <p class="form-subtext">WhatsApp and linked document answers play aloud. With listening on, interrupt or ask a follow-up while the answer is visible. Say “pause”, “repeat that slower” or “stop”.</p>
             </div>
         </div>
 
@@ -172,16 +169,72 @@
         document.querySelector('.settings-grid').addEventListener('input', markSettingsDirty);
         document.querySelector('.settings-grid').addEventListener('change', markSettingsDirty);
         window.addEventListener('beforeunload', event => { if (settingsDirty) {event.preventDefault();event.returnValue = '';} });
+        function addLink(name='', path='') {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;gap:8px;margin:12px 0;flex-wrap:wrap';
+            for (const [label, value, width] of [['Keyword',name,155],['Full local file path',path,320]]) {
+                const input = document.createElement('input');
+                input.className='form-input';
+                input.required=true;
+                input.placeholder=label;
+                input.setAttribute('aria-label',label);
+                input.value=value;
+                input.style.flex='1 1 '+width+'px';
+                row.append(input);
+            }
+            const remove=document.createElement('button');
+            remove.type='button';
+            remove.className='btn';
+            remove.textContent='Remove';
+            remove.onclick=()=>{row.remove();markSettingsDirty();};
+            row.append(remove);
+            document.getElementById('keyword-list').append(row);
+        }
+        Object.entries({{ settings.keywords | tojson }}).forEach(([name,path])=>addLink(name,path));
+        document.getElementById('add-link').onclick=()=>{addLink();markSettingsDirty();};
+        const voiceInput = document.getElementById('voice-input');
+        const recalibrate = document.getElementById('recalibrate-voice');
+        let savedVoiceInput = voiceInput.value;
+        function showVoiceMode() {
+            const hints = {
+                owner: 'Shadow checks your saved voice profile. Choose Recalibrate voice to read three new phrases.',
+                anyone: 'Anyone near the microphone can give commands or reply while listening is on. Your voice profile stays saved.',
+                off: 'Shadow stops listening and disables the microphone shortcut. Typed commands and spoken answers still work.'
+            };
+            document.getElementById('voice-input-hint').textContent = hints[voiceInput.value];
+            recalibrate.style.display = voiceInput.value === 'owner' && savedVoiceInput === 'owner' ? '' : 'none';
+        }
+        voiceInput.addEventListener('change', showVoiceMode);
+        showVoiceMode();
+        recalibrate.onclick = async function () {
+            this.disabled = true;
+            try {
+                const response = await fetch('/api/settings/recalibrate-voice', {
+                    method: 'POST', headers: {'X-Shadow-Action': '1'}
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Could not start voice setup.');
+                showToast('Follow the three prompts in Shadow.');
+            } catch (error) {
+                showToast(error.message, true);
+            } finally {
+                this.disabled = false;
+            }
+        };
         async function saveSettings() {
+            const links=Object.create(null);
+            for (const row of document.getElementById('keyword-list').children) {
+                const [key,path]=row.querySelectorAll('input');
+                const name=key.value.trim().toLowerCase();
+                if (name in links) {showToast('Choose a unique keyword');key.focus();return;}
+                links[name]=path.value;
+            }
             for (const input of document.querySelectorAll('.settings-grid input')) { if (!input.reportValidity()) return; }
             const saveButton = document.querySelector('[onclick="saveSettings()"]');
             saveButton.disabled = true;
             const savedRevision = settingsRevision;
             const payload = {
-                llama_server_url: document.getElementById('cfg-llama-url').value.trim(),
-                vision_model_name: document.getElementById('cfg-model-name').value.trim(),
-                temperature: parseFloat(document.getElementById('cfg-temp').value),
-                max_tokens: parseInt(document.getElementById('cfg-max-tokens').value),
+                keywords: links, answer_voice: document.getElementById("answer-voice").value,
                 mouse_speed: parseFloat(document.getElementById('cfg-mouse-speed').value),
                 action_delay: parseFloat(document.getElementById('cfg-action-delay').value),
                 pii_redaction_enabled: document.getElementById('cfg-pii').checked,
@@ -190,17 +243,21 @@
                 spotlight_hotkey: 'ctrl+space'
             };
 
+            if (voiceInput.value !== savedVoiceInput) payload.voice_input = voiceInput.value;
             const statusBadge = document.getElementById('save-status');
             statusBadge.innerText = 'Saving...';
 
             try {
                 const res = await fetch('/api/settings', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'X-Shadow-Action': '1' },
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Failed to save settings');
+                if (voiceInput.value === savedVoiceInput && !payload.voice_input) voiceInput.value = data.settings.voice_input;
+                savedVoiceInput = data.settings.voice_input;
+                showVoiceMode();
                 settingsDirty = settingsRevision !== savedRevision;
                 statusBadge.innerText = settingsDirty ? 'Unsaved changes' : 'Preferences saved';
 
@@ -218,23 +275,21 @@
         async function testConnection() {
             const testButton = document.querySelector('[onclick="testConnection()"]');
             testButton.disabled = true;
-            const url = document.getElementById('cfg-llama-url').value.trim();
             const statusEl = document.getElementById('test-connection-status');
             statusEl.style.display = 'block';
             statusEl.style.color = 'var(--text-muted)';
-            statusEl.innerText = 'Pinging local vision server at ' + url + '...';
+            statusEl.innerText = 'Testing Antigravity...';
 
             try {
-                const res = await fetch('/api/settings/test-llama', {
+                const res = await fetch('/api/settings/test-antigravity', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url })
+                    headers: {'X-Shadow-Action': '1'}
                 });
                 const data = await res.json();
                 if (data.ok) {
                     statusEl.style.color = 'var(--bg-accent-mint)';
-                    statusEl.innerText = '✅ ' + data.message + ' (Status: ' + data.status + ')';
-                    showToast('✅ Connected to local vision server!');
+                    statusEl.innerText = '✅ ' + data.message;
+                    showToast('✅ Connected to Antigravity!');
                 } else {
                     throw new Error(data.error || 'Connection failed');
                 }
@@ -246,18 +301,15 @@
         }
 
         function resetDefaults() {
-            document.getElementById('cfg-llama-url').value = 'http://127.0.0.1:8080/v1';
-            document.getElementById('cfg-model-name').value = 'Qwen2.5-VL-3B-Instruct (Q4_K_M)';
-            document.getElementById('cfg-temp').value = 0.1;
-            document.getElementById('temp-display').innerText = '0.1';
-            document.getElementById('temp-badge').innerText = '0.1';
-            document.getElementById('cfg-max-tokens').value = 256;
             document.getElementById('cfg-mouse-speed').value = 0.35;
             document.getElementById('speed-display').innerText = '0.35s';
             document.getElementById('speed-badge').innerText = '0.35s';
             document.getElementById('cfg-action-delay').value = 0.3;
             document.getElementById('cfg-pii').checked = true;
             document.getElementById('cfg-visual-thinking').checked = true;
+            document.getElementById('answer-voice').value = 'supertonic';
+            voiceInput.value = 'owner';
+            showVoiceMode();
             document.getElementById('cfg-theme').value = 'neo_brutalist';
             applyThemeLive('neo_brutalist');
             markSettingsDirty();

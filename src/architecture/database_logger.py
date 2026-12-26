@@ -44,7 +44,7 @@ def log_task_start(task_name):
     cursor.execute('''
         INSERT INTO execution_logs (task_name, start_time, status)
         VALUES (?, ?, 'running')
-    ''', (task_name, start_time))
+    ''', (task_name, start_time.isoformat()))
     
     task_id = cursor.lastrowid
     conn.commit()
@@ -63,7 +63,7 @@ def log_task_end(task_id, start_time, cloud_cost_saved_usd=0.0, notes=""):
         UPDATE execution_logs
         SET end_time = ?, execution_time_ms = ?, status = 'completed', cloud_cost_saved_usd = ?, notes = ?
         WHERE id = ?
-    ''', (end_time, execution_time_ms, cloud_cost_saved_usd, notes, task_id))
+    ''', (end_time.isoformat(), execution_time_ms, cloud_cost_saved_usd, notes, task_id))
     
     conn.commit()
     conn.close()

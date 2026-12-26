@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Workflows | Shadow Automator</title>
-    <meta name="description" content="Visual pipeline editor and autonomous routine execution engine for local vision grounding desktop workflows.">
+    <meta name="description" content="Visual pipeline editor and autonomous routine execution engine for cloud vision grounding desktop workflows.">
     <script>
         function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
         (function() {
@@ -20,7 +20,7 @@
         {% include "_navigation.html" %}
 
 
-        <div class="page-header" id="main-content" tabindex="-1"><div><div class="eyebrow">Build once. Run again.</div><h2>Workflow library</h2><p>Turn everyday tasks into reusable routines. Review each step before running.</p></div><button class="btn" onclick="openCreateModal()">+ New workflow</button></div><div class="challenge-banner">
+        <div class="page-header" id="main-content" tabindex="-1"><div><div class="eyebrow">Only the command goes to AI. Stored steps are never replayed.</div><h2>Workflow library</h2><p>Turn everyday tasks into reusable routines. Review each step before running.</p></div><button class="btn" onclick="openCreateModal()">+ New workflow</button></div><div class="challenge-banner">
             <div class="banner-card">
                 <h3>
                     <span>Your routines at a glance</span>
@@ -89,7 +89,7 @@
                 <label class="form-label">Automation Command</label>
                 <textarea required id="modal-command-input" class="form-input" rows="3" placeholder="e.g. open whatsapp and search for pranav cceb and send hi"></textarea>
                 <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
-                    Natural language is compiled by the local model into ordered vision & OS steps.
+                    Natural language is compiled by Google Antigravity into ordered vision & OS steps.
                 </div>
             </div>
 
@@ -269,7 +269,7 @@
                             <div class="wf-actions">
                                 <span class="step-status-pill ${statusClass}">${status}</span>
                                 <button class="btn btn-secondary btn-sm" onclick="openEditModal(${wf.id})">✏️ Edit</button>
-                                <button class="btn btn-sm" onclick="runWorkflow(${wf.id}, this)">▶ Run Routine</button>
+                                <button class="btn btn-sm" onclick="runWorkflow(${wf.id}, this)">Plan fresh with AI</button>
                             </div>
                         </div>
 
@@ -292,18 +292,18 @@
                 btn.innerText = '⚡ Executing...';
             }
             try {
-                const res = await fetch(`/api/workflows/${id}/run`, { method: 'POST' });
+                const res = await fetch(`/api/workflows/${id}/run`, { method: 'POST', headers: {'X-Shadow-Action':'1'} });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Execution failed');
                 showToast(`🚀 Routine #${id} launched! Executing pipeline steps.`);
-                setTimeout(loadWorkflows, 600);
+                location.href='/agent?task='+encodeURIComponent(data.task_id);
             } catch (err) {
                 showToast(err.message, true);
             } finally {
                 if (btn) {
                     setTimeout(() => {
                         btn.disabled = false;
-                        btn.innerText = '▶ Run Routine';
+                        btn.innerText = 'Plan fresh with AI';
                     }, 1200);
                 }
             }
@@ -313,10 +313,11 @@
             showToast(`Dispatching preset: "${command.substring(0, 36)}..."`);
             fetch('/api/spotlight/run', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Shadow-Action':'1' },
                 body: JSON.stringify({ command })
             }).then(async response => {
                 if (!response.ok) { const data = await response.json(); throw new Error(data.error || 'Unable to run preset'); }
+                const data = await response.json(); location.href='/agent?task='+encodeURIComponent(data.task_id);
                 setTimeout(loadWorkflows, 1000);
             }).catch(e => showToast(e.message, true));
         }
@@ -356,7 +357,7 @@
             try {
                 const res = await fetch('/api/workflows', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'X-Shadow-Action':'1' },
                     body: JSON.stringify({ command, name: name || undefined })
                 });
                 const data = await res.json();
@@ -469,7 +470,7 @@
             try {
                 const res = await fetch(`/api/workflows/${id}`, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'X-Shadow-Action':'1' },
                     body: JSON.stringify({ name, command, steps })
                 });
                 const data = await res.json();

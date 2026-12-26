@@ -20,6 +20,18 @@ from src.architecture.roi_calculator import calculate_financial_roi
 from src.architecture.database_logger import DB_PATH, init_db
 
 app = FastAPI(title="Shadow Automator - Live ROI & Compliance Dashboard")
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver','[::1]'])
+from core.agent.api import router as agent_router, require_local_action
+app.include_router(agent_router)
+
+@app.middleware('http')
+async def remember_agent_workspace(request: Request, call_next):
+    response = await call_next(request)
+    if response.status_code == 200 and request.url.path in ('/agent', '/api/agent/tasks'):
+        from core.agent.workspace import register_workspace
+        register_workspace(request.scope.get('server'))
+    return response
 
 # Ensure DB exists
 init_db()
@@ -30,6 +42,12 @@ template_file = os.path.join(template_dir, "dashboard.html")
 
 # Configure Jinja2 templates directory
 templates = Jinja2Templates(directory=template_dir)
+
+@app.get('/agent', response_class=HTMLResponse)
+async def agent_page(request: Request):
+    from core.config_manager import load_settings
+    return templates.TemplateResponse(request=request, name='agent.html',
+                                      context={'request':request, 'settings':load_settings()})
 
 def get_stats_data():
     conn = sqlite3.connect(DB_PATH)
@@ -68,7 +86,11 @@ def get_stats_data():
 async def read_dashboard(request: Request):
     from core.config_manager import load_settings
     logs, roi_data, stats_summary = get_stats_data()
+    from core.llm_client import model_name
     settings = load_settings()
+    settings["vision_model_name"] = model_name()
+    from core import keywords
+    settings["keywords"] = keywords.load()
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -92,13 +114,12 @@ async def api_stats():
 
 @app.get("/api/system", response_class=JSONResponse)
 async def api_system():
+    from core.llm_client import model_name
     return {
-        "model_name": "Qwen2.5-VL-3B-Instruct (Q4_K_M)",
-        "llama_server": "http://127.0.0.1:8080",
-        "gpu_offload": "-ngl 99 (6GB VRAM Consumer GPU)",
-        "context_window": "4096 tokens",
+        "model_name": model_name(),
+        "provider": "Google Antigravity",
         "redaction_engine": "OpenCV Regex Masking (100% Offline)",
-        "privacy_level": "Strict Zero Egress (Air-Gapped Ready)",
+        "privacy_level": "Cloud inference via Google",
         "platform": "Windows 10/11 (DPI-Aware)"
     }
 
@@ -132,7 +153,11 @@ async def workflows_page(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
     from core.config_manager import load_settings
+    from core.llm_client import model_name
     settings = load_settings()
+    settings["vision_model_name"] = model_name()
+    from core import keywords
+    settings["keywords"] = keywords.load()
     return templates.TemplateResponse(
         request=request,
         name="settings.html",
@@ -148,28 +173,56 @@ async def api_get_settings():
     return load_settings()
 
 @app.post("/api/settings", response_class=JSONResponse)
-async def api_update_settings(payload: dict):
-    from core.config_manager import save_settings
+async def api_update_settings(payload: dict, request: Request):
+    from core.config_manager import save_settings, VOICE_INPUT_MODES
+    if {"keywords", "answer_voice", "voice_input"}.intersection(payload):
+        require_local_action(request)
     try:
+        if "voice_input" in payload and payload["voice_input"] not in VOICE_INPUT_MODES:
+            raise ValueError("Select a voice recognition mode from the list.")
+        if "keywords" in payload or "answer_voice" in payload:
+            if payload.get("answer_voice","windows") not in ("windows","supertonic","off"):
+                raise ValueError("Select a voice from the list.")
+            if "keywords" in payload:
+                from core import keywords
+                keywords.save(payload.pop("keywords"))
         updated = save_settings(payload)
+        if "voice_input" in payload:
+            from core.event_bus import event_bus, EVENT_VOICE_INPUT
+            event_bus.emit(EVENT_VOICE_INPUT, updated["voice_input"])
         return {"ok": True, "settings": updated}
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=400)
 
-@app.post("/api/settings/test-llama", response_class=JSONResponse)
-async def api_test_llama(payload: dict = None):
-    import urllib.request
-    from core.config_manager import get_setting
-    url = (payload or {}).get("url") or get_setting("llama_server_url", "http://127.0.0.1:8080/v1")
-    # Clean health or chat completion endpoint
-    target = url.rstrip("/") + "/models" if "/v1" in url else url.rstrip("/") + "/health"
+@app.post("/api/settings/recalibrate-voice", response_class=JSONResponse)
+def api_recalibrate_voice(request: Request):
+    from concurrent.futures import Future, TimeoutError
+    from core.event_bus import event_bus, EVENT_VOICE_RECALIBRATE
+    require_local_action(request)
+    # Only the desktop UI thread can start a microphone session. Cancel an
+    # unhandled request so a delayed UI cannot turn the mic on unexpectedly.
+    result = Future()
+    event_bus.emit(EVENT_VOICE_RECALIBRATE, result)
     try:
-        req = urllib.request.Request(target, headers={"User-Agent": "ShadowAutomator/2.0"}, method="GET")
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
-            status = resp.status
-            return {"ok": True, "status": status, "target": target, "message": "Connected successfully to local vision engine"}
-    except Exception as exc:
-        return JSONResponse({"ok": False, "target": target, "error": str(exc)}, status_code=502)
+        error = result.result(timeout=3)
+    except TimeoutError:
+        result.cancel()
+        return JSONResponse({"error": "Open the Shadow desktop app and try again."}, status_code=503)
+    if error:
+        return JSONResponse({"error": error}, status_code=409)
+    return {"ok": True}
+
+
+@app.post("/api/settings/test-antigravity", response_class=JSONResponse)
+def api_test_antigravity(request: Request):
+    require_local_action(request)
+    from core.llm_client import LLMClient
+    try:
+        LLMClient().check_connection()
+        return {"ok": True, "message": "Antigravity responded successfully"}
+    except RuntimeError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
 
 @app.get("/api/workflows")
 async def api_workflows():
@@ -185,7 +238,7 @@ async def api_get_workflow(workflow_id: int):
     return wf
 
 @app.post("/api/workflows")
-async def api_create_workflow(payload: dict):
+def api_create_workflow(payload: dict):
     from core.workflow_manager import WorkflowManager
     command = payload.get("command", "").strip()
     name = payload.get("name", "").strip() or None
@@ -199,7 +252,7 @@ async def api_create_workflow(payload: dict):
         return JSONResponse({"error": str(e)}, status_code=400)
 
 @app.put("/api/workflows/{workflow_id}")
-async def api_update_workflow(workflow_id: int, payload: dict):
+def api_update_workflow(workflow_id: int, payload: dict):
     from core.workflow_manager import WorkflowManager
     name = payload.get("name")
     command = payload.get("command")
@@ -220,24 +273,29 @@ async def api_delete_workflow(workflow_id: int):
         return JSONResponse({"error": str(e)}, status_code=400)
 
 @app.post("/api/workflows/{workflow_id}/run")
-async def api_run_workflow(workflow_id: int):
+async def api_run_workflow(workflow_id: int, request: Request):
+    require_local_action(request)
     from core.workflow_manager import WorkflowManager
-    from core.orchestrator import orchestrator
+    from core.agent.service import get_service
     workflow = WorkflowManager().get(workflow_id)
     if not workflow:
         return JSONResponse({"error": "workflow not found"}, status_code=404)
-    threading.Thread(target=orchestrator.run_workflow_id, args=(workflow_id,), daemon=True).start()
-    return {"ok": True, "id": workflow_id, "name": workflow["name"]}
+    task = get_service().command_task(workflow['command'])
+    return {"ok": True, "id": workflow_id, "name": workflow["name"], "task_id":task['id']}
 
 @app.post("/api/spotlight/run")
-async def api_spotlight_run(payload: dict):
+async def api_spotlight_run(payload: dict, request: Request):
     """Executes a command dispatched from Desktop or Web Spotlight Command Palette."""
-    command = payload.get("command", "").strip()
+    require_local_action(request)
+    command = str(payload.get("command", "")).strip()
     if not command:
         return JSONResponse({"error": "Command string cannot be empty"}, status_code=400)
-    from core.orchestrator import orchestrator
-    threading.Thread(target=orchestrator.run_pipeline, args=(command,), daemon=True).start()
-    return {"ok": True, "command": command}
+    from core.agent.service import get_service
+    try:
+        task = get_service().command_task(command)
+    except ValueError as exc:
+        return JSONResponse({'error':str(exc)},status_code=400)
+    return {"ok": True, "command": command, "task_id":task['id']}
 
 @app.get("/api/spotlight/suggestions")
 async def api_spotlight_suggestions():
@@ -246,9 +304,9 @@ async def api_spotlight_suggestions():
         {
             "id": "whatsapp_msg",
             "category": "APPS",
-            "title": "WhatsApp: Send Message to Contact",
-            "command": "open whatsapp and search for pranav cceb and send hi",
-            "subtitle": "Search contact 'pranav cceb' & dispatch message via WhatsApp",
+            "title": "Open WhatsApp",
+            "command": "open WhatsApp",
+            "subtitle": "Try “Send hello to Alex on WhatsApp” for a message preview",
             "badge": "WhatsApp"
         },
         {
@@ -256,7 +314,7 @@ async def api_spotlight_suggestions():
             "category": "VISION",
             "title": "Read & Summarize Screen Contents",
             "command": "read contents on the screen and summarize",
-            "subtitle": "Local Qwen2.5-VL Vision reads active windows & summarizes",
+            "subtitle": "Read window video locally and summarize the text",
             "badge": "Vision AI"
         },
         {
@@ -304,7 +362,7 @@ async def api_spotlight_suggestions():
             "category": "VISION",
             "title": "Autonomous Vision Grounding Click",
             "command": "Click the Save Changes button",
-            "subtitle": "Local Qwen2.5-VL Object Detection & AR Projection",
+            "subtitle": "Locate controls with Antigravity cloud vision",
             "badge": "Vision AI"
         },
         {

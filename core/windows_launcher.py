@@ -136,7 +136,7 @@ def classify_command(command: str):
 
 def resolve_app_with_ai(query: str, apps: list, llm_client=None):
     """
-    Uses the local LLM model to resolve the user's intended app name
+    Uses Antigravity to resolve the user's intended app name
     against installed applications when direct matching fails.
     """
     if not query or not apps:
@@ -158,7 +158,7 @@ def resolve_app_with_ai(query: str, apps: list, llm_client=None):
             [{"role": "user", "content": prompt}],
             temperature=0.0,
             max_tokens=32,
-            timeout=10,
+            timeout=25,
         )
         content = response["choices"][0]["message"]["content"].strip().strip('"').strip("'")
         if content and content.upper() != "NONE":
@@ -249,7 +249,7 @@ def list_start_apps():
     return apps
 
 
-def launch_app(app_name: str, llm_client=None) -> str:
+def launch_app(app_name: str, llm_client=None, *, wait=True) -> str:
     """Start an installed app or web app fallback using fuzzy and AI matching."""
     key = app_name.strip().lower()
 
@@ -257,7 +257,8 @@ def launch_app(app_name: str, llm_client=None) -> str:
     if key in ("browser", "web browser", "the browser", "default browser", "internet browser"):
         webbrowser.open("https://google.com")
         print(f"[Launcher] Launched default system browser.")
-        time.sleep(1.0)
+        if wait:
+            time.sleep(1.0)
         return "Default Browser"
 
     # Direct URL or website -> Open in default browser
@@ -265,7 +266,8 @@ def launch_app(app_name: str, llm_client=None) -> str:
         url = key if key.startswith("http") else f"https://{key}"
         webbrowser.open(url)
         print(f"[Launcher] Opened website '{url}' via default system browser.")
-        time.sleep(1.0)
+        if wait:
+            time.sleep(1.0)
         return f"Web: {url}"
 
     # Builtin win32 binaries
@@ -273,7 +275,8 @@ def launch_app(app_name: str, llm_client=None) -> str:
     if builtin:
         subprocess.Popen([builtin])
         print(f"[Launcher] Started built-in app '{app_name}' via {builtin}.")
-        time.sleep(0.8)
+        if wait:
+            time.sleep(0.8)
         return builtin
 
     installed = list_start_apps()
@@ -282,7 +285,8 @@ def launch_app(app_name: str, llm_client=None) -> str:
         name, app_id = match
         subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app_id}"])
         print(f"[Launcher] Launched '{name}' ({app_id}).")
-        time.sleep(1.2)
+        if wait:
+            time.sleep(1.2)
         return name
 
     # Web App fallback for online services (e.g. Twitter, ChatGPT, YouTube)
@@ -293,7 +297,8 @@ def launch_app(app_name: str, llm_client=None) -> str:
     if web_url:
         webbrowser.open(web_url)
         print(f"[Launcher] Launched online service '{app_name}' via {web_url}")
-        time.sleep(1.2)
+        if wait:
+            time.sleep(1.2)
         return f"Web: {web_url}"
 
     raise RuntimeError(f"No installed app or online service matches '{app_name}'.")

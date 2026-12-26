@@ -247,8 +247,8 @@ def compose_email_body(intent: str, llm_generate_fn=None) -> str:
         body = (
             f"Dear Evaluator,\n\n"
             f"I wanted to share an update regarding how great our hackathon demo went today!\n\n"
-            f"Shadow Automator successfully demonstrated autonomous local vision-grounding "
-            f"using Qwen2.5-VL, zero cloud egress privacy protection, self-healing desktop execution, "
+            f"Shadow Automator successfully demonstrated autonomous vision-grounding "
+            f"using Google Antigravity, self-healing desktop execution, "
             f"and end-to-end Windows Outlook automation.\n\n"
             f"Thank you for reviewing our project!\n\n"
             f"Best regards,\n"
