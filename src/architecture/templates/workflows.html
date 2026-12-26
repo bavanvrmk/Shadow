@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflows | Shadow Automator</title>
+    <meta name="description" content="Visual pipeline editor and autonomous routine execution engine for local vision grounding desktop workflows.">
+    <script>
+        function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
+        (function() {
+            const saved = readThemePreference() || '{{ (settings.spotlight_theme if settings else "neo_brutalist") or "neo_brutalist" }}';
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    {% include "_design.html" %}
+</head>
+<body>
+    <div class="container">
+
+        {% include "_navigation.html" %}
+
+
+        <div class="page-header" id="main-content" tabindex="-1"><div><div class="eyebrow">Build once. Run again.</div><h2>Workflow library</h2><p>Turn everyday tasks into reusable routines. Review each step before running.</p></div><button class="btn" onclick="openCreateModal()">+ New workflow</button></div><div class="challenge-banner">
+            <div class="banner-card">
+                <h3>
+                    <span>Your routines at a glance</span>
+
+                </h3>
+                <p>Organize commands, inspect their steps, and follow execution from one place.</p>
+                <div class="countdown-row">
+                    <div class="countdown-block">
+                        <div class="countdown-num" id="wf-count">0</div>
+                        <div class="countdown-label">Routines</div>
+                    </div>
+                    <span class="countdown-sep">:</span>
+                    <div class="countdown-block">
+                        <div class="countdown-num" id="step-count">0</div>
+                        <div class="countdown-label">Steps</div>
+                    </div>
+                    <span class="countdown-sep">:</span>
+                    <div class="countdown-block">
+                        <div class="countdown-num" id="complete-count">0</div>
+                        <div class="countdown-label">Completed</div>
+                    </div>
+                </div>
+                <button class="btn" onclick="openCreateModal()">Create a workflow</button>
+            </div>
+
+            <div class="banner-card workflow-help"><div class="eyebrow">Start with a clear intent</div><h3>A small task. Fewer repeat steps.</h3><p>Choose an example, adjust the target, then save it to your library. Nothing runs until you choose Run.</p><button class="btn btn-secondary" onclick="openCreateModal(); setStarter('read contents on the screen and summarize')">Try a screen summary →</button></div>
+        </div>
+        <p id="workflow-sync" class="connection-status" role="status"></p>
+
+        <!-- Filter & Search Controls Bar -->
+        <div class="controls-bar">
+            <div class="search-pill-box">
+                <span style="font-size: 16px;">🔍</span>
+                <input type="text" id="search-input" placeholder="Search routines, actions, or targets…" oninput="handleSearch(this.value)">
+            </div>
+            <div class="filter-pills">
+                <button class="filter-pill active" onclick="setFilter('ALL', this)">All</button>
+                <button class="filter-pill" onclick="setFilter('completed', this)">Completed</button>
+                <button class="filter-pill" onclick="setFilter('running', this)">Running</button>
+                <button class="filter-pill" onclick="setFilter('failed', this)">Failed</button>
+                <button class="filter-pill" onclick="setFilter('pending', this)">Pending</button>
+            </div>
+        </div>
+
+        <!-- Workflows List Grid -->
+        <div class="workflows-grid" id="workflows-list">
+            <!-- Dynamically populated via loadWorkflows() -->
+            <div style="text-align:center; padding: 40px; font-weight: 700; color: #555;">Loading saved automation routines...</div>
+        </div>
+    </div>
+
+
+
+    <!-- Create Routine Modal -->
+    <div id="create-modal" class="modal-overlay" onclick="closeModalOnBackdrop(event)">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚡ Create & Plan Automation Routine</h3>
+                <button class="close-btn" onclick="closeCreateModal()">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Routine Name (Optional)</label>
+                <input type="text" id="modal-name-input" class="form-input" placeholder="e.g. WhatsApp Pranav or Daily Status Update">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Automation Command</label>
+                <textarea required id="modal-command-input" class="form-input" rows="3" placeholder="e.g. open whatsapp and search for pranav cceb and send hi"></textarea>
+                <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
+                    Natural language is compiled by the local model into ordered vision & OS steps.
+                </div>
+            </div>
+
+            <div>
+                <label class="form-label">Quick Starters</label>
+                <div class="starter-chips">
+                    <button type="button" class="starter-chip" onclick="setStarter('open whatsapp and search for pranav cceb and send hi')">💬 WhatsApp Message</button>
+                    <button type="button" class="starter-chip" onclick="setStarter('read contents on the screen and summarize')">👁 Summarize Screen</button>
+                    <button type="button" class="starter-chip" onclick="setStarter('Send an email using outlook to jp_vedaj@cb.amrita.edu about how good my hackathon demo was')">📧 Outlook Evaluator</button>
+                    <button type="button" class="starter-chip" onclick="setStarter('Launch Notepad and type hackathon notes for jury evaluation')">📝 Notepad Notes</button>
+                </div>
+            </div>
+
+            <div style="margin-top: 24px; display: flex; justify-content: flex-end; gap: 12px;">
+                <button class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
+                <button class="btn" onclick="submitCreateWorkflow()">⚡ Plan & Save Routine</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Routine & Steps Modal -->
+    <div id="edit-modal" class="modal-overlay" onclick="closeEditModalOnBackdrop(event)">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>✏️ Edit Routine & Steps</h3>
+                <button class="close-btn" onclick="closeEditModal()">✕</button>
+            </div>
+            <input type="hidden" id="edit-wf-id">
+            <div class="form-group">
+                <label class="form-label">Routine Title</label>
+                <input type="text" id="edit-name-input" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Command Prompt</label>
+                <input required type="text" id="edit-command-input" class="form-input">
+            </div>
+
+            <div class="form-group">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <label class="form-label" style="margin-bottom: 0;">Ordered Steps</label>
+                    <button class="btn btn-sm" onclick="addEditStepRow()">+ Add Step</button>
+                </div>
+                <div id="edit-steps-container" style="max-height: 260px; overflow-y: auto; padding-right: 4px;">
+                    <!-- Step rows -->
+                </div>
+            </div>
+
+            <div style="margin-top: 24px; display: flex; justify-content: space-between; align-items: center;">
+                <button class="btn btn-coral btn-sm" onclick="deleteCurrentWorkflow()">🗑 Delete Routine</button>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                    <button class="btn" onclick="submitSaveEditWorkflow()">💾 Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">Operation completed!</div>
+
+    <script>
+        let allWorkflows = [];
+        let activeFilter = 'ALL';
+        let searchQuery = '';
+
+
+        async function loadWorkflows() {
+            try {
+                const res = await fetch('/api/workflows');
+                if (!res.ok) throw new Error('Failed to load workflows');
+                const incoming = await res.json();
+                document.getElementById('workflow-sync').textContent = '';
+                if (JSON.stringify(incoming) !== JSON.stringify(allWorkflows) || !document.querySelector('#workflows-list .workflow-card')) { allWorkflows = incoming; renderWorkflows(); }
+                updateBannerCounts();
+            } catch (err) {
+                document.getElementById('workflow-sync').textContent = 'Unable to refresh workflows. Retrying automatically…';
+                if (!allWorkflows.length) document.getElementById('workflows-list').innerHTML = '<div class="empty-state"><strong>Workflows unavailable</strong>Check the local server connection.<br><button class="btn btn-secondary" onclick="loadWorkflows()">Try again</button></div>';
+            }
+        }
+
+        function updateBannerCounts() {
+            let totalSteps = 0;
+            let completedCount = 0;
+            allWorkflows.forEach(wf => {
+                totalSteps += (wf.steps ? wf.steps.length : 0);
+                if (wf.status === 'completed') completedCount++;
+            });
+            document.getElementById('wf-count').innerText = allWorkflows.length;
+            document.getElementById('step-count').innerText = totalSteps;
+            document.getElementById('complete-count').innerText = completedCount;
+        }
+
+        function setFilter(filter, btn) {
+            activeFilter = filter;
+            document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            renderWorkflows();
+        }
+
+        function handleSearch(val) {
+            searchQuery = val.trim().toLowerCase();
+            renderWorkflows();
+        }
+
+        function renderWorkflows() {
+            const container = document.getElementById('workflows-list');
+            const filtered = allWorkflows.filter(wf => {
+                if (activeFilter !== 'ALL' && wf.status !== activeFilter) return false;
+                if (!searchQuery) return true;
+                const matchName = (wf.name || '').toLowerCase().includes(searchQuery);
+                const matchCmd = (wf.command || '').toLowerCase().includes(searchQuery);
+                const matchSteps = (wf.steps || []).some(s =>
+                    (s.action || '').toLowerCase().includes(searchQuery) ||
+                    (s.target || '').toLowerCase().includes(searchQuery)
+                );
+                return matchName || matchCmd || matchSteps;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="workflow-card" style="text-align:center; padding: 48px;">
+                        <div style="font-size: 36px; margin-bottom: 12px;">📁</div>
+                        <h4 style="font-size: 18px; font-weight: 800;">${allWorkflows.length ? 'No matching workflows' : 'Create your first workflow'}</h4>
+                        <p style="color:var(--text-muted); font-size:13px; margin: 8px 0 16px;">Create a new routine or clear your search filters.</p>
+                        <button class="btn" onclick="openCreateModal()">+ Create New Routine</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const focused = container.contains(document.activeElement) ? document.activeElement.getAttribute("onclick") : null;
+            container.innerHTML = filtered.map(wf => {
+                const formattedId = '#' + String(wf.id).padStart(3, '0');
+                const status = ['pending','running','completed','failed'].includes(wf.status) ? wf.status : 'pending';
+                const statusClass = 'status-' + status;
+
+                const stepsHtml = (wf.steps || []).map((step, idx) => {
+                    const action = step.action || '';
+                    let actionChipClass = 'chip-other';
+                    if (action.includes('launch') || action.includes('open')) actionChipClass = 'chip-launch';
+                    else if (action.includes('type') || action.includes('generate')) actionChipClass = 'chip-type';
+                    else if (action.includes('click')) actionChipClass = 'chip-click';
+                    else if (action.includes('hotkey')) actionChipClass = 'chip-hotkey';
+                    else if (action.includes('wait')) actionChipClass = 'chip-wait';
+                    else if (action.includes('email')) actionChipClass = 'chip-email';
+                    else if (action.includes('summarize')) actionChipClass = 'chip-vision';
+
+                    const cleanAction = action.replace(/_/g, ' ');
+                    const stepStatus = ['pending','running','completed','failed'].includes(step.status) ? step.status : 'pending';
+                    const stepStatusClass = 'status-' + stepStatus;
+                    const durationText = step.execution_time_ms ? `${step.execution_time_ms}ms` : '';
+
+                    return `
+                        <div class="step-row">
+                            <span class="step-index-badge">${idx + 1}</span>
+                            <span class="action-chip ${actionChipClass}">${escapeHtml(cleanAction)}</span>
+                            <span class="step-target-text">${escapeHtml(step.description || step.target || 'Active Target')}</span>
+                            ${step.detail ? `<span class="step-detail-badge">${escapeHtml(step.detail)}</span>` : ''}
+                            ${durationText ? `<span class="step-detail-badge" style="font-family:'JetBrains Mono',monospace;">⏱ ${escapeHtml(durationText)}</span>` : ''}
+                            <span class="step-status-pill ${stepStatusClass}">${stepStatus}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="workflow-card" data-workflow-id="${Number(wf.id)}">
+                        <div class="wf-header">
+                            <div class="wf-title-block">
+                                <h3>
+                                    <span class="wf-id-tag">${formattedId}</span>
+                                    <span>${escapeHtml(wf.name || wf.command)}</span>
+                                </h3>
+                                <div class="wf-meta">
+                                    Command: "${escapeHtml(wf.command)}" • ${wf.steps ? wf.steps.length : 0} Steps • Updated: ${escapeHtml(wf.updated_at || 'Just now')}
+                                </div>
+                            </div>
+                            <div class="wf-actions">
+                                <span class="step-status-pill ${statusClass}">${status}</span>
+                                <button class="btn btn-secondary btn-sm" onclick="openEditModal(${wf.id})">✏️ Edit</button>
+                                <button class="btn btn-sm" onclick="runWorkflow(${wf.id}, this)">▶ Run Routine</button>
+                            </div>
+                        </div>
+
+                        <div class="steps-container">
+                            <div class="steps-container-header">
+                                <span>Execution Steps & Grounding Pipeline</span>
+                                <span>${wf.steps ? wf.steps.length : 0} Atomic Actions</span>
+                            </div>
+                            ${stepsHtml || '<div style="color:var(--text-muted); font-size:12px;">No steps decomposed yet.</div>'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            if (focused) [...container.querySelectorAll('button')].find(button => button.getAttribute('onclick') === focused)?.focus();
+        }
+
+        async function runWorkflow(id, btn) {
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = '⚡ Executing...';
+            }
+            try {
+                const res = await fetch(`/api/workflows/${id}/run`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Execution failed');
+                showToast(`🚀 Routine #${id} launched! Executing pipeline steps.`);
+                setTimeout(loadWorkflows, 600);
+            } catch (err) {
+                showToast(err.message, true);
+            } finally {
+                if (btn) {
+                    setTimeout(() => {
+                        btn.disabled = false;
+                        btn.innerText = '▶ Run Routine';
+                    }, 1200);
+                }
+            }
+        }
+
+        function runPreset(command) {
+            showToast(`Dispatching preset: "${command.substring(0, 36)}..."`);
+            fetch('/api/spotlight/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command })
+            }).then(async response => {
+                if (!response.ok) { const data = await response.json(); throw new Error(data.error || 'Unable to run preset'); }
+                setTimeout(loadWorkflows, 1000);
+            }).catch(e => showToast(e.message, true));
+        }
+
+        /* Modal Handlers */
+        function openCreateModal() {
+            document.getElementById('create-modal').classList.add('open');
+            setTimeout(() => document.getElementById('modal-command-input').focus(), 50);
+        }
+
+        function closeCreateModal() {
+            document.getElementById('create-modal').classList.remove('open');
+        }
+
+        function closeModalOnBackdrop(e) {
+            if (e.target.id === 'create-modal') closeCreateModal();
+        }
+
+        function setStarter(text) {
+            document.getElementById('modal-command-input').value = text;
+        }
+
+        let creatingWorkflow = false;
+        async function submitCreateWorkflow() {
+            if (creatingWorkflow) return;
+            const command = document.getElementById('modal-command-input').value.trim();
+            const name = document.getElementById('modal-name-input').value.trim();
+            if (!command) {
+                document.getElementById('modal-command-input').focus();
+                showToast('Please enter an automation command', true);
+                return;
+            }
+
+            creatingWorkflow = true;
+            const submit = document.querySelector('[onclick="submitCreateWorkflow()"]');
+            submit.disabled = true; submit.textContent = 'Planning workflow...';
+            try {
+                const res = await fetch('/api/workflows', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command, name: name || undefined })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to create routine');
+
+                closeCreateModal();
+                showToast(`Routine #${data.id} planned into ${data.steps ? data.steps.length : 1} steps!`);
+                document.getElementById('modal-command-input').value = '';
+                document.getElementById('modal-name-input').value = '';
+                loadWorkflows();
+            } catch (err) {
+                showToast(err.message, true);
+            } finally { creatingWorkflow = false; submit.disabled = false; submit.textContent = 'Plan & save workflow'; }
+        }
+
+        /* Edit Routine Modal */
+        let currentEditWf = null;
+
+        async function openEditModal(id) {
+            try {
+                const res = await fetch(`/api/workflows/${id}`);
+                if (!res.ok) throw new Error('Failed to fetch workflow');
+                currentEditWf = await res.json();
+
+                document.getElementById('edit-wf-id').value = currentEditWf.id;
+                document.getElementById('edit-name-input').value = currentEditWf.name || '';
+                document.getElementById('edit-command-input').value = currentEditWf.command || '';
+
+                renderEditStepRows(currentEditWf.steps || []);
+                document.getElementById('edit-modal').classList.add('open');
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.remove('open');
+        }
+
+        function closeEditModalOnBackdrop(e) {
+            if (e.target.id === 'edit-modal') closeEditModal();
+        }
+
+        function renderEditStepRows(steps) {
+            const container = document.getElementById('edit-steps-container');
+            container.innerHTML = steps.map((s, idx) => `
+                <div class="edit-step-item" data-original-index="${idx}" style="display:flex; gap:8px; margin-bottom:8px; align-items:center;">
+                    <span style="font-weight:800; font-size:12px; width:20px;">${idx + 1}</span>
+                    <select aria-label="Step action" class="form-input step-act-select" style="width:130px; padding:6px 8px; font-size:12px;">
+                        ${!["launch_app","click","type","hotkey","wait","send_email","summarize_screen","close_app"].includes(s.action) ? `<option value="${escapeHtml(s.action)}" selected>${escapeHtml(s.action)}</option>` : ""}
+                        <option value="launch_app" ${s.action === 'launch_app' ? 'selected' : ''}>launch_app</option>
+                        <option value="click" ${s.action === 'click' ? 'selected' : ''}>click</option>
+                        <option value="type" ${s.action === 'type' ? 'selected' : ''}>type</option>
+                        <option value="hotkey" ${s.action === 'hotkey' ? 'selected' : ''}>hotkey</option>
+                        <option value="wait" ${s.action === 'wait' ? 'selected' : ''}>wait</option>
+                        <option value="send_email" ${s.action === 'send_email' ? 'selected' : ''}>send_email</option>
+                        <option value="summarize_screen" ${s.action === 'summarize_screen' ? 'selected' : ''}>summarize_screen</option>
+                        <option value="close_app" ${s.action === 'close_app' ? 'selected' : ''}>close_app</option>
+                    </select>
+                    <input type="text" aria-label="Step target" class="form-input step-target-input" value="${escapeHtml(s.target || '')}" placeholder="Target (e.g. WhatsApp, enter, text)" style="flex:1; padding:6px 10px; font-size:12px;">
+                    <button class="close-btn" onclick="this.parentElement.remove()" style="width:26px; height:26px; font-size:12px;" title="Remove Step">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function addEditStepRow() {
+            const container = document.getElementById('edit-steps-container');
+            const count = container.querySelectorAll('.edit-step-item').length + 1;
+            const div = document.createElement('div');
+            div.className = 'edit-step-item';
+            div.style = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
+            div.innerHTML = `
+                <span style="font-weight:800; font-size:12px; width:20px;">${count}</span>
+                <select aria-label="Step action" class="form-input step-act-select" style="width:130px; padding:6px 8px; font-size:12px;">
+                    <option value="launch_app">launch_app</option>
+                    <option value="click">click</option>
+                    <option value="type">type</option>
+                    <option value="hotkey">hotkey</option>
+                    <option value="wait">wait</option>
+                    <option value="send_email">send_email</option>
+                    <option value="summarize_screen">summarize_screen</option>
+                    <option value="close_app">close_app</option>
+                </select>
+                <input type="text" aria-label="Step target" class="form-input step-target-input" placeholder="Target" style="flex:1; padding:6px 10px; font-size:12px;">
+                <button class="close-btn" onclick="this.parentElement.remove()" style="width:26px; height:26px; font-size:12px;" title="Remove Step">✕</button>
+            `;
+            container.appendChild(div);
+        }
+
+        let savingWorkflow = false;
+        async function submitSaveEditWorkflow() {
+            if (savingWorkflow) return;
+            const id = document.getElementById('edit-wf-id').value;
+            const name = document.getElementById('edit-name-input').value.trim();
+            const command = document.getElementById('edit-command-input').value.trim();
+
+            if (!command) { document.getElementById('edit-command-input').focus(); showToast('Enter a command before saving.', true); return; }
+            const rows = document.querySelectorAll('#edit-steps-container .edit-step-item');
+            const steps = [];
+            rows.forEach(r => {
+                const action = r.querySelector('.step-act-select').value;
+                const target = r.querySelector('.step-target-input').value.trim();
+                const original = currentEditWf?.steps?.[r.dataset.originalIndex] || {};
+                steps.push({ ...original, action, target, description: original.action === action && original.target === target ? original.description : `${action} ${target}` });
+            });
+
+            savingWorkflow = true;
+            const submit = document.querySelector('[onclick="submitSaveEditWorkflow()"]');
+            submit.disabled = true;
+            try {
+                const res = await fetch(`/api/workflows/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, command, steps })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to update routine');
+
+                closeEditModal();
+                showToast(`Routine #${id} updated with ${steps.length} steps!`);
+                loadWorkflows();
+            } catch (err) {
+                showToast(err.message, true);
+            } finally { savingWorkflow = false; submit.disabled = false; }
+        }
+
+        async function deleteCurrentWorkflow() {
+            const id = document.getElementById('edit-wf-id').value;
+            if (!confirm(`Are you sure you want to delete Routine #${id}?`)) return;
+
+            try {
+                const res = await fetch(`/api/workflows/${id}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Failed to delete routine');
+                closeEditModal();
+                showToast(`Routine #${id} deleted.`);
+                loadWorkflows();
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        // Global hotkeys
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeCreateModal();
+                closeEditModal();
+            }
+        });
+
+        // Initialize and poll
+        loadWorkflows();
+        setInterval(loadWorkflows, 3000);
+    </script>
+{% include "_interaction.html" %}
+</body>
+</html>

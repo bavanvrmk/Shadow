@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Overview | Shadow Automator</title>
+    <meta name="description" content="Autonomous local desktop automation mission control. Live vision-grounding telemetry, PII sanitization logs, and financial ROI analytics with zero cloud egress.">
+    <script>
+        function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
+        (function() {
+            const saved = readThemePreference() || '{{ (settings.spotlight_theme if settings else "neo_brutalist") or "neo_brutalist" }}';
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+    </script>
+    {% include "_design.html" %}
+</head>
+<body>
+    <div class="container">
+
+        {% include "_navigation.html" %}
+
+        <div class="page-header" id="main-content" tabindex="-1">
+            <div><div class="eyebrow">Your automation, in focus</div><h2>Workspace overview</h2><p>Track desktop activity and the estimated value of your automations.</p></div>
+            <div class="page-status"><span class="dot"></span><span id="sync-status" role="status">Refreshing every 3 seconds</span></div>
+        </div>
+        <div class="specs-ribbon">
+            <div class="spec-item">Configured model: <strong>{{ settings.vision_model_name }}</strong></div>
+            <div class="spec-item">PII redaction: <strong>{{ 'Enabled' if settings.pii_redaction_enabled else 'Disabled' }}</strong></div>
+            <div class="spec-item">Visual verification: <strong>{{ 'Enabled' if settings.visual_thinking_enabled else 'Disabled' }}</strong></div>
+        </div>
+        <!-- Bento Grid: Financial ROI Impact -->
+        <section class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Estimated cloud savings</span>
+                    <span class="metric-pill">vs GPT-4V</span>
+                </div>
+                <div class="metric-value" id="val-cloud-saved">${{ roi.cloud_savings_usd }}</div>
+                <div class="metric-sub">At $0.010 per visual reasoning API request</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Estimated time saved</span>
+                    <span class="metric-pill">3.0m / task</span>
+                </div>
+                <div class="metric-value" id="val-hours-saved">{{ roi.hours_saved }} hrs</div>
+                <div class="metric-sub">Repetitive manual desktop tasks avoided</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Estimated labor value</span>
+                    <span class="metric-pill">$25.00/hr</span>
+                </div>
+                <div class="metric-value" id="val-labor-saved">${{ roi.labor_savings_usd }}</div>
+                <div class="metric-sub">Enterprise labor wage baseline preserved</div>
+            </div>
+
+            <div class="metric-card hero-roi">
+                <div class="metric-top">
+                    <span class="metric-label">Estimated total value</span>
+                    <span class="metric-pill">Estimate</span>
+                </div>
+                <div class="metric-value" id="val-total-roi">${{ roi.total_savings_usd }}</div>
+                <div class="metric-sub">Combined estimates; excludes hardware and energy costs</div>
+            </div>
+        </section>
+
+        <!-- Live Telemetry Stream Card -->
+        <main class="telemetry-card"><div class="section-heading"><div><h3>Execution activity</h3><p>Latest 100 records · Select View to inspect a task.</p></div><span class="connection-status">Live activity</span></div>
+            <div class="telemetry-toolbar">
+                <div class="toolbar-left">
+                    <div class="search-pill-box">
+                        <span>🔍</span>
+                        <input type="text" id="stream-search" placeholder="Filter tasks, targets, notes..." oninput="handleSearch(this.value)">
+                    </div>
+
+                    <div class="status-filters">
+                        <button class="filter-pill active" onclick="setFilter('all', this)">All (<span id="count-all">{{ logs|length }}</span>)</button>
+                        <button class="filter-pill" onclick="setFilter('completed', this)">Completed (<span id="count-completed">{{ stats.completed_count if stats else 0 }}</span>)</button>
+                        <button class="filter-pill" onclick="setFilter('running', this)">Running (<span id="count-running">{{ stats.running_count if stats else 0 }}</span>)</button>
+                        <button class="filter-pill" onclick="setFilter('failed', this)">Failed (<span id="count-failed">{{ stats.failed_count if stats else 0 }}</span>)</button>
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button class="btn btn-secondary" onclick="fetchLiveMetrics(true)">↻ Refresh</button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Target Task / Routine</th>
+                            <th>Timestamp</th>
+                            <th>Latency</th>
+                            <th>Status</th>
+                            <th>Telemetry Notes</th>
+                            <th style="text-align: right;">Inspect</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-tbody">
+                        {% for row in logs %}
+                        <tr data-status="{{ row[5] }}">
+                            <td class="mono">#{{ "%03d"|format(row[0]) }}</td>
+                            <td>
+                                <div class="task-title">
+                                    <span>🎯</span>
+                                    <span>{{ row[1] }}</span>
+                                </div>
+                            </td>
+                            <td class="mono" style="font-size: 11px;">{{ row[2] }}</td>
+                            <td>
+                                <span class="latency-pill">{{ row[4] }}ms</span>
+                            </td>
+                            <td>
+                                <span class="badge-status badge-{{ row[5] }}">{{ row[5] }}</span>
+                            </td>
+                            <td style="max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted);">
+                                {{ row[7] or 'Local automation trace completed' }}
+                            </td>
+                            <td style="text-align: right;">
+                                <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="event.stopPropagation(); inspectLog({{ row[0] }})">👁 View</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Floating Circular Action Button (+) -->
+
+    <!-- Drawer Inspector -->
+    <div id="drawer-overlay" class="drawer-overlay" onclick="closeDrawerOnBackdrop(event)">
+        <div class="drawer">
+            <div class="drawer-header">
+                <h3 id="drawer-task-name">Task Details</h3>
+                <button class="close-btn" onclick="closeDrawer()">✕</button>
+            </div>
+            <div id="drawer-content">
+                <!-- Dynamically loaded log details -->
+                <p>Loading task trace...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">Operation completed!</div>
+
+    <script>
+        let currentFilter = 'all';
+        let searchQuery = '';
+
+
+        function setFilter(filter, btn) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            filterTableRows();
+        }
+
+        function handleSearch(val) {
+            searchQuery = val.trim().toLowerCase();
+            filterTableRows();
+        }
+
+        function filterTableRows() {
+            const rows = document.querySelectorAll('#logs-tbody tr[data-status]');
+            let visible = 0;
+            rows.forEach(row => {
+                const matches = (!searchQuery || row.textContent.toLowerCase().includes(searchQuery)) && (currentFilter === 'all' || row.dataset.status === currentFilter);
+                row.hidden = !matches;
+                if (matches) visible++;
+            });
+            document.getElementById('logs-empty')?.remove();
+            if (!visible) document.getElementById('logs-tbody').insertAdjacentHTML('beforeend', '<tr id="logs-empty"><td colspan="7"><div class="empty-state"><strong>' + (rows.length ? 'No matching activity' : 'Your activity will appear here') + '</strong>' + (rows.length ? 'Try another search or status filter.' : 'Run your first command or create a reusable workflow.') + '</div></td></tr>');
+        }
+        let lastLogs = '';
+        function renderLogs(logs) {
+            const serialized = JSON.stringify(logs);
+            if (serialized === lastLogs) return;
+            lastLogs = serialized;
+            const tbody = document.getElementById('logs-tbody');
+            const focusedId = tbody.contains(document.activeElement) ? document.activeElement.dataset.logId : null;
+            tbody.innerHTML = logs.map(row => {
+                const status = ['completed','failed','running','pending'].includes(row[5]) ? row[5] : 'unknown';
+                return `<tr data-status="${status}"><td class="mono">#${Number(row[0])}</td><td><div class="task-title">${escapeText(row[1])}</div></td><td class="mono">${escapeText(row[2])}</td><td><span class="latency-pill">${row[4] == null ? '—' : escapeText(row[4]) + ' ms'}</span></td><td><span class="badge-status badge-${status}">${status}</span></td><td style="max-width:260px;overflow-wrap:anywhere">${escapeText(row[7] || 'No notes recorded')}</td><td><button class="btn btn-secondary btn-sm" data-log-id="${Number(row[0])}" onclick="inspectLog(${Number(row[0])})" aria-label="View task ${Number(row[0])}">View</button></td></tr>`;
+            }).join('');
+            filterTableRows();
+            if (focusedId) tbody.querySelector(`[data-log-id="${focusedId}"]`)?.focus();
+        }
+
+        async function fetchLiveMetrics(manual = false) {
+            try {
+                const res = await fetch('/api/stats');
+                if (!res.ok) throw new Error('Failed to fetch stats');
+                const data = await res.json();
+
+                // Update Bento Metrics
+                if (data.roi) {
+                    document.getElementById('val-cloud-saved').innerText = '$' + data.roi.cloud_savings_usd;
+                    document.getElementById('val-hours-saved').innerText = data.roi.hours_saved + ' hrs';
+                    document.getElementById('val-labor-saved').innerText = '$' + data.roi.labor_savings_usd;
+                    document.getElementById('val-total-roi').innerText = '$' + data.roi.total_savings_usd;
+                }
+
+                // Update Counts
+                if (data.stats) {
+                    document.getElementById('count-all').innerText = data.stats.total_executions;
+                    document.getElementById('count-completed').innerText = data.logs.filter(row => row[5] === 'completed').length;
+                    document.getElementById('count-running').innerText = data.logs.filter(row => row[5] === 'running').length;
+                    document.getElementById('count-failed').innerText = data.logs.filter(row => row[5] === 'failed').length;
+                }
+
+                renderLogs(data.logs || []);
+                document.getElementById('sync-status').textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+                if (manual) showToast('Telemetry & ROI stats refreshed!');
+            } catch (err) {
+                document.getElementById('sync-status').textContent = 'Connection lost · retrying';
+                if (manual) showToast(err.message, true);
+            }
+        }
+
+        async function inspectLog(logId) {
+            document.getElementById('drawer-overlay').classList.add('open');
+            const content = document.getElementById('drawer-content');
+            content.innerHTML = '<p style="font-weight:700;">Loading task #' + logId + ' details...</p>';
+
+            try {
+                const res = await fetch('/api/logs/' + logId);
+                if (!res.ok) throw new Error('Failed to load log details');
+                const log = await res.json();
+
+                document.getElementById('drawer-task-name').innerText = 'Task #' + logId + ': ' + (log.task_name || '');
+                content.innerHTML = `<div class="detail-card"><small>Task description</small><strong>${escapeText(log.task_name)}</strong><p>Recorded: ${escapeText(log.start_time)}</p></div><div class="detail-grid"><div class="detail-card"><small>Status</small>${escapeText(log.status || 'Unknown')}</div><div class="detail-card"><small>Duration</small>${log.execution_time_ms == null ? 'Not recorded' : escapeText(log.execution_time_ms) + ' ms'}</div></div><div class="detail-card"><small>Execution notes</small><pre>${escapeText(log.notes || 'No trace notes recorded.')}</pre></div>`;
+                const rerun = document.createElement('button');
+                rerun.className = 'btn'; rerun.textContent = 'Review & run again';
+                rerun.onclick = () => { closeDrawer(); setTimeout(() => openCommandDialog(log.task_name || ''), 0); };
+                content.append(rerun);
+            } catch (err) {
+                content.innerHTML = '<p style="color:#b91c1c; font-weight:700;">' + err.message + '</p>';
+            }
+        }
+
+        function closeDrawer() {
+            document.getElementById('drawer-overlay').classList.remove('open');
+        }
+
+        function closeDrawerOnBackdrop(e) {
+            if (e.target.id === 'drawer-overlay') closeDrawer();
+        }
+
+        function rerunFromDrawer(command) { openCommandDialog(command); }
+        function openNewRoutinePrompt() { openCommandDialog(); }
+        document.addEventListener('DOMContentLoaded', () => fetchLiveMetrics());
+        // Auto-refresh poll every 3 seconds
+        setInterval(fetchLiveMetrics, 3000);
+    </script>
+{% include "_interaction.html" %}
+</body>
+</html>
