@@ -1,0 +1,7 @@
+-r requirements-agent.txt
+pillow
+customtkinter
+PyQt5
+mss
+pyautogui
+keyboard

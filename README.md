@@ -1,5 +1,9 @@
 # Shadow
 
+[![Download Shadow for Windows](docs/download.svg)](https://github.com/bavanvrmk/Shadow/releases/latest/download/ShadowSetup.exe)
+
+[Release notes](https://github.com/bavanvrmk/Shadow/releases/latest) · [CLI installation](#manual-setup-with-the-cli)
+
 **A Windows assistant you can talk to, type to, and interrupt.**
 
 Shadow can act as your shadow while you work. Ask it to read your timetable, open the apps you need, and put them side by side. Change your mind mid-task and tell it what to do instead.
@@ -38,9 +42,34 @@ Say the second line while the answer is visible. After a successful Explorer voi
 
 ## Quick start
 
+### Windows installer
+
+Download [ShadowSetup.exe](https://github.com/bavanvrmk/Shadow/releases/latest/download/ShadowSetup.exe) while signed in to GitHub. It includes the native island and application source. You can install without Git, Rust or a terminal. Setup requires 64-bit Windows 10 or 11, an internet connection and WinGet if prerequisites are missing.
+
+1. Close Shadow and double-click **ShadowSetup.exe**. Review the install location and desktop shortcut option.
+2. Choose **Install Shadow**. Setup checks Python and Antigravity, uses WinGet for missing prerequisites, creates an isolated Python environment and installs the desktop dependencies. The first download can take several minutes.
+3. If you haven't already signed in to Antigravity, choose **Sign in to Google** and finish the CLI's sign-in flow. Choose **Open Shadow** when ready. Voice enrollment takes place in the app.
+
+Setup installs under `%LOCALAPPDATA%\Programs\Shadow` and adds a Start menu shortcut. Run setup again to repair the same installation. It preserves local preferences and the existing `.env` file. If setup fails, choose **Open log** to inspect `%LOCALAPPDATA%\ShadowSetup.log`. The installer is unsigned. Use a build you trust.
+
+<details>
+<summary>Build the installer from source</summary>
+
+From the cloned repository on Windows with Rust, the MSVC linker and .NET Framework 4.8 installed, run the following in PowerShell.
+
+```powershell
+powershell.exe -NoProfile -File setup\build.ps1
+```
+
+The output is `dist\ShadowSetup.exe`. The package excludes local settings, logs, voice profiles and credentials. For an isolated install and repair check, use `powershell.exe -NoProfile -STA -File setup\test.ps1` with Python and Antigravity already installed.
+
+</details>
+
+### Manual setup with the CLI
+
 Use **64-bit Windows**, Python 3.10 or later, Git, and a stable [Rust toolchain](https://rustup.rs/) with a Windows linker. For the MSVC toolchain, install Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK. Install the Google Antigravity CLI (`agy`) for planning and AI answers.
 
-### 1. Clone main and install dependencies
+#### 1. Clone main and install dependencies
 
 Run these commands in PowerShell. The explicit Python path keeps the installation in the project’s virtual environment.
 
@@ -49,11 +78,11 @@ git clone --branch main https://github.com/bavanvrmk/Shadow.git
 cd Shadow
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install pillow customtkinter pyqt5 mss pyautogui keyboard -r requirements-agent.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### 2. Connect Antigravity
+#### 2. Connect Antigravity
 
 Sign in with the Windows account that will run Shadow. Skip the login command if you’re already signed in. The connection check makes a small live request.
 
@@ -64,7 +93,7 @@ agy login
 
 Shadow uses your Antigravity CLI session. No Gemini API key is required. If the executable is outside your PATH, set `ANTIGRAVITY_CLI` in `.env` to its absolute path. See [configuration](#configuration) for optional overrides.
 
-### 3. Build the island and start Shadow
+#### 3. Build the island and start Shadow
 
 ```powershell
 cargo build --locked --manifest-path native/Cargo.toml -j 1
