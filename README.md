@@ -44,7 +44,7 @@ Say the second line while the answer is visible. After a successful Explorer voi
 
 ### Windows installer
 
-Download [ShadowSetup.exe](https://github.com/bavanvrmk/Shadow/releases/latest/download/ShadowSetup.exe) while signed in to GitHub. It includes the native island and application source. You can install without Git, Rust or a terminal. Setup requires 64-bit Windows 10 or 11, an internet connection and WinGet if prerequisites are missing.
+Download [ShadowSetup.exe](https://github.com/bavanvrmk/Shadow/releases/latest/download/ShadowSetup.exe) without a GitHub account. It includes the native island and application source. You can install without Git, Rust or a terminal. Setup requires 64-bit Windows 10 or 11, an internet connection and WinGet if prerequisites are missing.
 
 1. Close Shadow and double-click **ShadowSetup.exe**. Review the install location and desktop shortcut option.
 2. Choose **Install Shadow**. Setup checks Python and Antigravity, uses WinGet for missing prerequisites, creates an isolated Python environment and installs the desktop dependencies. The first download can take several minutes.
