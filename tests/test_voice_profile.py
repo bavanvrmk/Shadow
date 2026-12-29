@@ -189,6 +189,24 @@ class SpeakerTests(TestCase):
         self.assertFalse(p.accepts(self.audio))
         p.embedding.assert_called_once()
 
+    def test_middle_speaker_cannot_hide_between_matching_ends(self):
+        p = self.profile
+        p.owner = self.owner
+        p.embedding = Mock(side_effect=[self.owner, self.owner, self.owner, self.other])
+        self.assertFalse(p.accepts(np.ones(4 * RATE, dtype=np.float32)))
+        self.assertEqual(p.embedding.call_count, 4)
+
+    def test_silence_cannot_inflate_short_command(self):
+        p = self.profile
+        p.owner = self.owner
+        p.embedding = Mock(return_value=self.owner)
+        self.assertFalse(p.accepts(np.zeros(RATE)))
+        self.assertFalse(p.accepts(np.pad(np.ones(1200), 8000)))
+        self.assertFalse(p.accepts(np.full(RATE, np.nan)))
+        p.embedding.assert_not_called()
+        self.assertTrue(p.accepts(np.pad(np.ones(8000), 4000)))
+        self.assertEqual(len(p.embedding.call_args.args[0]), 8000 + 2 * RATE//25)
+
     def test_stranger_cannot_trigger_wake_reply_or_control(self):
         r = Recognizer.__new__(Recognizer)
         r.audio = deque([np.ones(BLOCK)]*9)

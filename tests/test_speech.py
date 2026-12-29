@@ -14,6 +14,32 @@ from core import speech
 
 
 class SpeechTests(TestCase):
+    def setUp(self):
+        # Do not open an installed GPU model in capture tests.
+        runtime = patch("core.cohere_stt.runtime",return_value=None)
+        self.runtime = runtime.start()
+        self.addCleanup(runtime.stop)
+
+    def test_nano_skips_parakeet_and_preserves_speaker_verification(self):
+        from core.cohere_stt import Nano
+        self.runtime.return_value = Path("local")
+        stopped = threading.Event()
+        with patch.object(speech,"models",return_value=Path("speech")) as models, \
+                patch("core.cohere_stt.load",return_value=Mock(spec=Nano)) as load, \
+                patch.object(speech,"Recognizer") as factory, patch.object(speech,"_capture"):
+            progress = Mock()
+            speech.listen(stopped,Mock(),progress,Mock())
+            models.assert_called_once_with(stopped,progress,vad_only=True)
+            factory.assert_called_once_with(Path("speech"),load.return_value)
+            factory.return_value.secure_microphone.assert_called_once()
+
+    def test_nano_transcript_uses_same_repeat_protection(self):
+        from core.cohere_stt import Nano
+        r = speech.Recognizer.__new__(speech.Recognizer)
+        r.recognizer = Mock(spec=Nano)
+        r.recognizer.decode.side_effect = ["open open open", "Shadow open Paint"]
+        self.assertEqual(r.transcribe(np.ones(8000)), "Shadow open Paint")
+
     def test_only_addressed_commands_and_replies_pass(self):
         gate = speech.AddressGate()
         for text in ("open calculator", "they said Shadow, stop", "Shadowing", "number one", "stop"):

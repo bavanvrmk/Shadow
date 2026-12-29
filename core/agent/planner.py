@@ -11,10 +11,21 @@ class Planner:
 
     def _desktop_plan(self, state):
         from .desktop_plan import prompt, decode, answer_plan
+        from .device import parse
+        device = parse(state["objective"])
+        if device and not state["completed"] and not state.get("repair"):
+            description = "Adjust " + device["device"]
+            return dict(goals=[dict(id="device",description=description)],category="desktop",
+                        actions=[dict(tool="adjust_device", args=device, goal="device", requires=[], expect=description)],
+                        decision="Read back the new level from Windows.")
         if state.get("conversation"):
             source = state["conversation"]["source"]
             return answer_plan(state, source["op"], source["target"])
         if not state["observations"] and not state["unresolved"] and not state.get("steering"):
+            if state.get("native_steps") and not state.get("repair"):
+                plan = decode(json.dumps({"steps":state["native_steps"]}), state)
+                plan["decision"] = "Verify the requested app and folder using Windows."
+                return plan
             from .answers import direct_source
             source = direct_source(state["objective"])
             if source:

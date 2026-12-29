@@ -181,6 +181,11 @@ def _windows(text, token, rate=1.0):
         voice.Speak(text, 1 | 16)  # asynchronous, never interpret source text as XML
         paused = False
         while not voice.WaitUntilDone(40):
+            if not paused:
+                try:
+                    token.advance(voice.Status.InputWordPosition, len(text))
+                except (AttributeError, OSError):
+                    pass
             if paused != token.paused.is_set():
                 paused = token.paused.is_set()
                 if paused:
@@ -200,6 +205,17 @@ class Playback(threading.Event):
         super().__init__()
         self.paused = threading.Event()
         self.finished = threading.Event()
+        self.display = ""
+        self.caption = ("", 0)
+
+    def advance(self, position, total):
+        """Follow the playback cursor. Word boundaries within a phrase are approximate."""
+        words = self.display.split()
+        if words:
+            offset = position * len(self.display) // max(1, total)
+            index = min(len(words)-1, self.display[:offset].count(" "))
+            start = index // 9 * 9
+            self.caption = (" ".join(words[start:start+9]), index-start)
 
 
 def _generate(text, speed, token):
@@ -218,8 +234,9 @@ def _stream(text, speed, token):
     """Generate the next phrase while the output device plays this one."""
     import sounddevice as sd
     import numpy as np
-    chunks = iter(phrases(text))
-    future = _synth.submit(_generate, next(chunks), speed, token)
+    chunks = iter(phrases(token.display or text))
+    current = next(chunks)
+    future = _synth.submit(_generate, spoken_text(current), speed, token)
     with sd.OutputStream(samplerate=model().sample_rate, channels=1, dtype="float32",
                          latency="low") as stream:
         rate = model().sample_rate
@@ -233,7 +250,9 @@ def _stream(text, speed, token):
                 stream.abort()
                 return
             following = next(chunks, None)
-            future = _synth.submit(_generate, following, speed, token) if following else None
+            future = _synth.submit(_generate, spoken_text(following), speed, token) if following else None
+            token.display = current
+            current = following
             samples = np.asarray(audio.samples, dtype=np.float32)
             for start in range(0, len(samples), 1024):
                 while token.paused.is_set() and not token.wait(.03):
@@ -243,6 +262,7 @@ def _stream(text, speed, token):
                     return
                 part = samples[start:start+1024]
                 _reference_audio(part, rate)
+                token.advance(start, len(samples))
                 stream.write(part)
 
 
@@ -252,6 +272,8 @@ def say(text, *, rate=1.0):
     token = _cancel = Playback()
     from core.config_manager import get_setting
     mode = get_setting("answer_voice")
+    original = token.display = " ".join(text.split())
+    token.advance(0,1)
     text = spoken_text(text)
     if mode == "off" or not text:
         token.finished.set()
@@ -272,6 +294,7 @@ def say(text, *, rate=1.0):
                 elif mode == "supertonic":
                     warm()
                 if not token.is_set():
+                    token.display = original
                     _windows(text, token, rate)
             except Exception:
                 logging.exception("Unable to play spoken answer")

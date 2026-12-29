@@ -19,32 +19,32 @@ from ui.theme import motion_enabled
 # ─── Color Palette ────────────────────────────────────────────────
 PALETTES = {
     "success": {
-        "border":   "#10b981",
-        "bg":       "#1D232C",
-        "title":    "#34d399",
+        "border":   "#397866",
+        "bg":       "#151519",
+        "title":    "#73E4BF",
         "badge_bg": "#064e3b",
         "badge_fg": "#6ee7b7",
         "icon":     "✓",
     },
     "healing": {
-        "border":   "#f1be56",
-        "bg":       "#1D232C",
-        "title":    "#f1c568",
-        "badge_bg": "#431407",
-        "badge_fg": "#fed7aa",
+        "border":   "#416A84",
+        "bg":       "#151519",
+        "title":    "#94E2FF",
+        "badge_bg": "#183340",
+        "badge_fg": "#D9E9F7",
         "icon":     "⚡",
     },
     "info": {
-        "border":   "#f1be56",
-        "bg":       "#1D232C",
-        "title":    "#f1c568",
-        "badge_bg": "#431407",
-        "badge_fg": "#fed7aa",
+        "border":   "#416A84",
+        "bg":       "#151519",
+        "title":    "#94E2FF",
+        "badge_bg": "#183340",
+        "badge_fg": "#D9E9F7",
         "icon":     "⚡",
     },
     "error": {
         "border":   "#ef4444",
-        "bg":       "#1D232C",
+        "bg":       "#151519",
         "title":    "#f87171",
         "badge_bg": "#450a0a",
         "badge_fg": "#fca5a5",
@@ -97,7 +97,7 @@ class ToastWidget(QWidget):
                 background: qlineargradient(
                     x1:0, y1:0, x2:1, y2:1,
                     stop:0 {theme['bg']},
-                    stop:1 #1D232C
+                    stop:1 #151519
                 );
                 border: 1.5px solid {theme['border']};
                 border-radius: 14px;

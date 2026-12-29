@@ -398,8 +398,14 @@ class Engine:
                         state['status']='needs_input'
                     else:
                         self._replan(state)
-                if (state.get('guided') and result.verified and self.visual_verifier
-                        and state.get('video_enabled',True) and tool.name not in ('answer','arrange_windows')):
+                # Only replace the frame review when Windows verified the exact native step.
+                screen = result.data.get("screen") or {}
+                native_verified = (tool.name == "input" and args in state.get("native_steps", [])
+                                   and screen.get("handle") and state["replans"] == 1
+                                   and ((args["op"] in ("open", "focus") and screen.get("pid"))
+                                        or (args["op"] == "click" and screen.get("folder") == args["target"])))
+                if (state.get('guided') and result.verified and self.visual_verifier and not native_verified
+                        and state.get('video_enabled',True) and tool.name not in ('answer','arrange_windows','adjust_device')):
                     from .vision import boundary, writing_evidence
                     following = select_action(state)
                     # Keep the stream running through read-only checks and short pointer moves.

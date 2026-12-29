@@ -44,13 +44,13 @@ class RoundedPrompt(ctk.CTkToplevel):
         self.overrideredirect(True)
         self.attributes("-topmost", True)
         self.attributes("-alpha", opacity)
-        background = "#17181D"
+        background = "#151519"
         if sys.platform == "win32":
             background = "#000001"
             self.attributes("-transparentcolor", background)
         self.configure(fg_color=background)
-        self.card = ctk.CTkFrame(self, fg_color="#17181D", corner_radius=21,
-                                 border_width=1, border_color="#987637")
+        self.card = ctk.CTkFrame(self, fg_color="#151519", corner_radius=21,
+                                 border_width=1, border_color="#416A84")
         self.card.pack(fill="both", expand=True)
 
 
@@ -66,15 +66,15 @@ class VoiceSubtitle(RoundedPrompt):
                                          enumerate((self.contact or {}).get("choices", []),1))
         self.cancel_button = ctk.CTkButton(
             self.card, text="×", command=self.cancel, width=30, height=30,
-            corner_radius=15, font=("Segoe UI", 20), fg_color="#303139",
-            text_color="#FAFAFC", hover_color="#584239")
+            corner_radius=15, font=("Segoe UI", 20), fg_color="#24242C",
+            text_color="#F6F6F9", hover_color="#183340")
         self.cancel_button.pack(side="right", padx=(0,12), pady=12)
         self.note = ctk.CTkLabel(self.card, text="", font=("Segoe UI",14),
-                                 text_color="#FAFAFC", wraplength=350, justify="center")
+                                 text_color="#F6F6F9", wraplength=350, justify="center")
         self.note.pack(padx=(16,10),pady=(10,2))
         self.note.bind("<Button-1>",lambda _:parent._toggle_voice())
         self.hint = ctk.CTkLabel(self.card, text="", font=("Segoe UI",12),
-                                 text_color="#77E9CB", height=17)
+                                 text_color="#94E2FF", height=17)
         self.hint.pack(pady=(0,11))
         self.hint.bind("<Button-1>",lambda _:parent._toggle_voice())
         self.bind("<Escape>", lambda _: self.cancel())
@@ -117,7 +117,7 @@ class TaskPopup(RoundedPrompt):
             question = "Sign in directly in the app. Choose Continue when you're done."
         width = min(460, parent.winfo_screenwidth()-32)
         self.note = ctk.CTkLabel(self.card, text=question, anchor="w", justify="left", wraplength=width-42,
-                                 font=("Segoe UI", 15), text_color="#FAFAFC")
+                                 font=("Segoe UI", 15), text_color="#F6F6F9")
         self.note.pack(fill="x", padx=18, pady=(13, 7))
         self.buttons = {}
         row = ctk.CTkFrame(self.card, fg_color="transparent")
@@ -136,9 +136,9 @@ class TaskPopup(RoundedPrompt):
         def button(label, callback, primary):
             widget = ctk.CTkButton(row, text=label, command=callback, width=94, height=32,
                                    corner_radius=16, font=("Segoe UI",13,"bold"),
-                                   fg_color="#FFD479" if primary else "#303139",
-                                   text_color="#17181D" if primary else "#E8E9EF",
-                                   hover_color="#FFDE98" if primary else "#40414A")
+                                   fg_color="#94E2FF" if primary else "#24242C",
+                                   text_color="#151519" if primary else "#E8E9EF",
+                                   hover_color="#BAEEFF" if primary else "#40414A")
             widget.pack(side="right", padx=(6,0))
             self.buttons[label] = widget
 

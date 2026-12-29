@@ -9,6 +9,7 @@ pypdf>=6,<7
 python-dotenv>=1,<2
 uiautomation>=2.0.29,<3; sys_platform == "win32"
 pywin32>=306; sys_platform == "win32"
+pycaw>=20251023; sys_platform == "win32"
 comtypes>=1.4; sys_platform == "win32"
 sherpa-onnx==2.0.4
 sounddevice>=0.5.3,<0.6

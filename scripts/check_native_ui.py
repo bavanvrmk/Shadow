@@ -19,6 +19,8 @@ from unittest.mock import patch
 qt = QApplication([])
 palette = SpotlightUI()
 try:
+    # Exercise enrollment independently of the user's persisted mode.
+    palette.listener.mode = "owner"
     palette._motion = False
     palette.show_spotlight()
     palette.update()
@@ -142,7 +144,8 @@ try:
         palette._handle_pipeline_success(dict(summary="Physics starts at nine.",spoken=True))
         palette.update()
         assert palette._answer_popup.isVisible()
-        say.assert_called_once_with("Physics starts at nine.")
+        from core.config_manager import addressed
+        say.assert_called_once_with(addressed("Physics starts at nine."))
         reply = palette.listener.reply_window
         palette.listener.ready = True
         session = palette.listener.session
@@ -181,6 +184,6 @@ try:
     qt.processEvents()
     assert toast.accessibleName() == 'UI verification'
     toast.close()
-    print('Native palette: voice recalibration, three themes, critical prompts, clarification, silent completion, keyboard selection, filtering, custom input, and toast construction passed.')
+    print('Native palette: voice recalibration, legacy theme compatibility, critical prompts, clarification, silent completion, keyboard selection, filtering, custom input, and toast construction passed.')
 finally:
     palette.destroy()

@@ -1,5 +1,8 @@
 """Private, user-configured names for local reference documents."""
 import json
+import hashlib
+from io import BytesIO
+from threading import Lock
 import os
 from pathlib import Path
 import re
@@ -7,6 +10,8 @@ from tempfile import NamedTemporaryFile
 
 FILE = Path(os.environ.get("LOCALAPPDATA", Path.home()/".config"))/"Shadow"/"keywords.json"
 TYPES = {".pdf", ".txt", ".md", ".csv", ".docx", ".xlsx"}
+_parsed = {}
+_cache_lock = Lock()
 
 
 def load():
@@ -41,6 +46,8 @@ def save(items):
     with NamedTemporaryFile(mode="w", dir=FILE.parent, delete=False, encoding="utf-8") as tmp:
         json.dump(data, tmp, ensure_ascii=False)
     os.replace(tmp.name, FILE)
+    with _cache_lock:
+        _parsed.clear()
     return data
 
 
@@ -76,6 +83,24 @@ def read(key, request):
     if path.stat().st_size > 20_000_000:
         raise ValueError("The linked document exceeds 20 MB.")
     ext = path.suffix.lower()
+    # Recheck the actual file on every request. Keep only bounded extracted
+    # text in memory, never answers, and never rely on timestamps for freshness.
+    if ext not in (".pdf", ".docx", ".xlsx"):
+        return _extract(path, ext)
+    data = path.read_bytes()
+    identity = (ext, hashlib.sha256(data).digest())
+    with _cache_lock:
+        if identity in _parsed:
+            return _parsed[identity]
+    text = _extract(BytesIO(data), ext)
+    with _cache_lock:
+        if len(_parsed) >= 4:
+            _parsed.pop(next(iter(_parsed)))
+        _parsed[identity] = text
+    return text
+
+
+def _extract(path, ext):
     if ext == ".pdf":
         from pypdf import PdfReader
         pdf = PdfReader(path)

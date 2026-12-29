@@ -44,6 +44,14 @@ class VoiceOutput(TestCase):
                 config_manager.CONFIG_FILE.write_text(json.dumps({"answer_voice":old}))
                 self.assertEqual(config_manager.get_setting("answer_voice"),new)
 
+    def test_captions_follow_audio_and_preserve_original_times(self):
+        token = speaker.Playback()
+        token.display = "Boss, you have a class today in room R14 at 9:30 AM."
+        token.advance(0,100)
+        self.assertEqual(token.caption[0].split()[0], "Boss,")
+        token.advance(99,100)
+        self.assertEqual(token.caption, ("at 9:30 AM.",2))
+
     def test_next_phrase_generated_while_first_plays(self):
         token = speaker.Playback()
         second_ready = threading.Event()

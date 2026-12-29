@@ -235,8 +235,8 @@ class SpotlightUI(VoiceControls, ctk.CTk):
         self._progress = 0
         self._step = ""
         self._row_scale = 1
-        self._ink = "#0B0D16"
-        self._gold = "#FFD479"
+        self._ink = "#0A0A0D"
+        self._accent = "#94E2FF"
         self.active_category = "ALL"
         self.active_theme_key = ""
         self.card = tk.Canvas(self, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
@@ -248,7 +248,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
         self.search_var = tk.StringVar()
         self.search_entry = tk.Entry(self.card, textvariable=self.search_var,
             relief="flat", bd=0, highlightthickness=0, bg=self._ink, fg="#FAFAFB",
-            insertbackground=self._gold, selectbackground="#544A36",
+            insertbackground=self._accent, selectbackground="#183340",
             selectforeground="#FFFFFF", font=("Segoe UI",-17))
         self.suggestions_frame = tk.Frame(self.card, bd=0)
         self.filter_bar = tk.Frame(self.card, bg=self._ink)
@@ -260,7 +260,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
             button.pack(side="left", padx=1)
             self._filter_buttons[key] = button
         tk.Button(self.filter_bar, text="History ↗", bg=self._ink, fg="#DBDCE2",
-                  activebackground=self._ink, activeforeground=self._gold,
+                  activebackground=self._ink, activeforeground=self._accent,
                   font=("Segoe UI",-12), bd=0, cursor="hand2", command=self._open_tasks).pack(side="right")
         self.placeholder = tk.Label(self.card, text="Ask Shadow to do something…", bg=self._ink,
                                     fg="#ACADB8", font=("Segoe UI",-16), cursor="xterm")
@@ -321,7 +321,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
         self.active_category = category_key
         for key, button in self._filter_buttons.items():
             button.configure(bg="#393838" if key==category_key else self._ink,
-                             fg=self._gold if key==category_key else "#CBD0DA",
+                             fg=self._accent if key==category_key else "#CBD0DA",
                              activebackground="#34353A", activeforeground="#FFFFFF")
         self._update_suggestions()
 
@@ -533,7 +533,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
                 self.placeholder.place(x=57,y=13,height=32)
                 self.placeholder.lift()
             x = w-107
-            ink = "#67EAC4" if self.listener.ready else (self._gold if self.listener.active else "#C1C7D5")
+            ink = "#67EAC4" if self.listener.ready else (self._accent if self.listener.active else "#C1C7D5")
             if self.listener.active:
                 c.create_oval(x-17,12,x+17,46,fill="#173F3A",outline="")
             c.create_oval(x-4,17,x+4,31,fill=ink,outline="")
@@ -543,7 +543,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
             offset = 3 if self._drawer else -3
             c.create_line(w-76,29+offset,w-70,29-offset,w-64,29+offset,
                           fill="#BFC0CA",width=2,capstyle="round",joinstyle="round")
-            c.create_oval(w-48,11,w-12,47,fill=self._gold,outline="")
+            c.create_oval(w-48,11,w-12,47,fill=self._accent,outline="")
             c.create_text(w-30,28,text="↑" if self.search_var.get().strip() else "+",
                           font=("Segoe UI",-21,"bold"),fill=self._ink)
             if self._drawer and h > 103:
@@ -555,7 +555,7 @@ class SpotlightUI(VoiceControls, ctk.CTk):
         center = min(w//2,30)
         y = h//2 if busy or w < self._W-3 else 29
         self._bars = [c.create_line(center+i*5,y-a,center+i*5,y+a,width=3,
-                                    capstyle="round",fill="#67EAC4" if self.listener.ready else self._gold)
+                                    capstyle="round",fill="#67EAC4" if self.listener.ready else self._accent)
                       for i,a in zip(range(-2,3),(3,7,10,6,3))]
         if busy and self._notice and w > 225:
             c.create_text(52,y,anchor="w",text=self._fit(self._step,self._title_font,w-69),
@@ -566,10 +566,10 @@ class SpotlightUI(VoiceControls, ctk.CTk):
             c.create_text(57,y+10,anchor="w",text=self._voice_label() or ("Shadow   ·   Working" if self.is_processing else "Shadow   ·   Waiting"),
                           font=self._detail_font,fill="#B8BCC7")
             c.create_text(w-23,y,text="×",font=("Segoe UI",-22),fill="#EDEEF2")
-            c.create_text(w-48,y,anchor="e",tags="time",text="",font=self._detail_font,fill=self._gold)
+            c.create_text(w-48,y,anchor="e",tags="time",text="",font=self._detail_font,fill=self._accent)
         if busy and self.is_processing and self._progress:
             c.create_line(20,h-5,20+max(1,w-40)*self._progress,h-5,
-                          width=2,fill=self._gold,capstyle="round")
+                          width=2,fill=self._accent,capstyle="round")
 
     def _expand(self, expanded):
         if self.is_in_hud_mode and self.is_processing and expanded != self._expanded:
@@ -865,6 +865,8 @@ class SpotlightUI(VoiceControls, ctk.CTk):
 
     def _present_answer(self, text, task_id=None):
         from core import speaker
+        from core.config_manager import addressed
+        text = addressed(text)
         from ui.answer import AnswerPanel
         self._dismiss_answer()
         self._restore_search_view()
@@ -895,6 +897,14 @@ class SpotlightUI(VoiceControls, ctk.CTk):
             self._present_answer(data["summary"],data.get("task_id"))
         else:
             self._show_notice(data.get("summary") or "Done", 1500)
+            if data.get("explorer_handle") and self.listener.active:
+                token = object()
+                self._folder_reply = self.listener.reply_window = token
+                self._folder_handle = data["explorer_handle"]
+                def expire():
+                    if self.listener.reply_window is token:
+                        self.listener.reply_window = None
+                self.after(15000, expire)
 
     def _handle_pipeline_failure(self, error_msg):
         self._show_notice(str(error_msg), 4300)

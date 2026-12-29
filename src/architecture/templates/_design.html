@@ -1,59 +1,29 @@
 <style>
-/* Shared design tokens. Persisted theme keys remain backward compatible. */
-:root,[data-theme="neo_brutalist"] {
-    color-scheme:light;
-    --bg-canvas:#f6f7f9;
-    --bg-card:#fff;
-    --input-bg:#fff;
-    --hover-bg:#f0f2f5;
-    --text-main:#202632;
-    --text-muted:#626b79;
-    --border-black:#dfe3e9;
-    --bg-accent-yellow:#f1be56;
-    --bg-accent-coral:#b93838;
-    --bg-accent-mint:#247653;
-    --bg-accent-sky:#2764a2;
-    --bg-accent-lavender:#7956a2;
-    --accent-soft:#fff4da;
-    --accent-ink:#79520d;
-    --success-soft:#e9f5ee;
-    --danger-soft:#fcecec;
-    --radius-card:12px;
-    --radius-btn:7px;
-    --radius-pill:6px;
-    --shadow-hard:0 2px 5px #18223405;
-    --shadow-hard-lg:0 16px 48px #18223418;
-    --shadow-hard-sm:none;
-    --focus:#386bad
-}
-
-[data-theme="retro_ivory"] {
-    --bg-canvas:#f4f1ea;
-    --bg-card:#fffdf8;
-    --input-bg:#fffdf8;
-    --hover-bg:#eee9df;
-    --border-black:#ded8cb;
-    --text-main:#302e29;
-    --text-muted:#716b60;
-    --accent-soft:#f4e7c9
-}
-
-[data-theme="dark_brutalist"] {
+:root {
     color-scheme:dark;
-    --bg-canvas:#15191f;
-    --bg-card:#1d232c;
-    --input-bg:#181e26;
-    --hover-bg:#28313d;
-    --text-main:#edf0f5;
-    --text-muted:#a9b4c3;
-    --border-black:#35404e;
-    --accent-soft:#393121;
-    --accent-ink:#f1c568;
-    --success-soft:#203c32;
+    --bg-canvas:#0a0a0d;
+    --bg-card:#151519;
+    --input-bg:#101014;
+    --hover-bg:#24242c;
+    --text-main:#f6f6f9;
+    --text-muted:#a0a1ae;
+    --border-black:#313137;
+    --bg-accent-yellow:#94e2ff;
+    --bg-accent-coral:#ff9999;
+    --bg-accent-mint:#73e4bf;
+    --bg-accent-sky:#94e2ff;
+    --bg-accent-lavender:#b9b1ff;
+    --accent-soft:#183340;
+    --accent-ink:#94e2ff;
+    --success-soft:#18372f;
     --danger-soft:#42282e;
-    --bg-accent-mint:#80cfaa;
-    --bg-accent-coral:#ff9d9d;
-    --focus:#8cbaff
+    --radius-card:16px;
+    --radius-btn:10px;
+    --radius-pill:16px;
+    --shadow-hard:none;
+    --shadow-hard-lg:0 16px 48px #0006;
+    --shadow-hard-sm:none;
+    --focus:#94e2ff
 }
 
 * {
@@ -129,7 +99,7 @@ input:focus,textarea:focus,select:focus {
     text-decoration:none
 }
 .brand-avatar {
-    background:var(--text-main);
+    background:var(--bg-accent-sky);
     color:var(--bg-card);
     width:36px;
     height:36px;
@@ -144,7 +114,8 @@ input:focus,textarea:focus,select:focus {
     position:absolute;
     width:7px;
     height:7px;
-    background:var(--bg-accent-yellow);
+    background:#ffcd68;
+    outline:1px solid var(--bg-canvas);
     right:5px;
     bottom:5px;
     border-radius:2px
@@ -372,7 +343,7 @@ kbd {
     border:1px solid transparent;
     border-radius:var(--radius-btn);
     background:var(--bg-accent-yellow);
-    color:#30240d;
+    color:#0a0a0d;
     padding:10px 16px;
     display:inline-flex;
     align-items:center;

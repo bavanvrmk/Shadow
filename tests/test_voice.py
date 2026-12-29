@@ -196,14 +196,14 @@ class SteeringTests(TestCase):
     def test_mic_check_does_not_steer_or_answer_a_pending_question(self):
         ui = self.ui
         ui._respond_to_task = Mock()
-        with patch("core.speaker.say") as say:
+        with patch("core.speaker.say") as say, patch("core.config_manager.get_setting",return_value="Boss"):
             ui._heard("Am I audible?")
             self.assertIsNone(ui._voice_interrupt)
             ui.is_processing = False
             ui._task_popup = Mock(voice_reply=True, contact=None)
             ui._heard("Can you hear me?", implicit=True)
             self.assertEqual(say.call_count,2)
-            say.assert_called_with("Yes, I can hear you.")
+            say.assert_called_with("Yes, Boss. I can hear you.")
         ui._respond_to_task.assert_not_called()
         ui._run_voice.assert_not_called()
 

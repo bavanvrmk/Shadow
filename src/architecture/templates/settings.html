@@ -5,13 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Settings | Shadow Automator</title>
     <meta name="description" content="Configuration workspace for Antigravity, mouse execution parameters, and privacy settings.">
-    <script>
-        function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
-        (function() {
-            const saved = readThemePreference() || '{{ (settings.spotlight_theme if settings else "neo_brutalist") or "neo_brutalist" }}';
-            if (saved) document.documentElement.setAttribute('data-theme', saved);
-        })();
-    </script>
     {% include "_design.html" %}
 </head>
 <body>
@@ -101,15 +94,6 @@
                     </label>
                 </div>
 
-                <div class="form-group" style="margin-top: 14px;">
-                    <label class="form-label">Theme Mode</label>
-                    <select id="cfg-theme" class="form-input" style="cursor: pointer;" onchange="applyThemeLive(this.value)">
-                        <option value="neo_brutalist" {% if settings.spotlight_theme == 'neo_brutalist' %}selected{% endif %}>Studio Light</option>
-                        <option value="retro_ivory" {% if settings.spotlight_theme == 'retro_ivory' %}selected{% endif %}>Warm Ivory</option>
-                        <option value="dark_brutalist" {% if settings.spotlight_theme == 'dark_brutalist' %}selected{% endif %}>Slate Dark</option>
-                    </select>
-                    <div class="form-subtext">Preview applies immediately in this browser. Save to apply the theme to desktop Spotlight.</div>
-                </div>
             </div>
             <div class="settings-card" style="grid-column:1/-1">
                 <div class="card-header"><h3 class="card-title">Keywords</h3>
@@ -122,6 +106,8 @@
                 <div class="card-header"><h3 class="card-title">Voice</h3>
                     <button type="button" class="btn btn-secondary" id="recalibrate-voice">Recalibrate voice</button>
                 </div>
+                <label class="form-label" for="preferred-name">What should Shadow call you?</label>
+                <input class="form-input" id="preferred-name" maxlength="32" value="{{ settings.preferred_name }}" placeholder="Leave blank for no name">
                 <label class="form-label" for="voice-input">Voice recognition</label>
                 <select class="form-input" id="voice-input" aria-describedby="voice-input-hint">
                 {% for key, title in [('owner','Only my voice'),('anyone','Any voice · skip speaker matching'),('off','Off · disable microphone input')] %}
@@ -234,12 +220,12 @@
             saveButton.disabled = true;
             const savedRevision = settingsRevision;
             const payload = {
+                preferred_name: document.getElementById("preferred-name").value.trim(),
                 keywords: links, answer_voice: document.getElementById("answer-voice").value,
                 mouse_speed: parseFloat(document.getElementById('cfg-mouse-speed').value),
                 action_delay: parseFloat(document.getElementById('cfg-action-delay').value),
                 pii_redaction_enabled: document.getElementById('cfg-pii').checked,
                 visual_thinking_enabled: document.getElementById('cfg-visual-thinking').checked,
-                spotlight_theme: document.getElementById('cfg-theme').value,
                 spotlight_hotkey: 'ctrl+space'
             };
 
@@ -309,27 +295,12 @@
             document.getElementById('cfg-visual-thinking').checked = true;
             document.getElementById('answer-voice').value = 'supertonic';
             voiceInput.value = 'owner';
+            document.getElementById('preferred-name').value = 'Boss';
             showVoiceMode();
-            document.getElementById('cfg-theme').value = 'neo_brutalist';
-            applyThemeLive('neo_brutalist');
             markSettingsDirty();
             showToast('Defaults restored. Click "Save Preferences" to persist.');
         }
 
-        function applyThemeLive(theme) {
-            document.documentElement.setAttribute('data-theme', theme);
-            try { localStorage.setItem('shadow_theme', theme); } catch {}
-            showToast('🎨 Theme changed to ' + theme.replace('_', ' ').toUpperCase());
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const saved = readThemePreference() || '{{ (settings.spotlight_theme if settings else "neo_brutalist") or "neo_brutalist" }}';
-            if (saved) {
-                document.documentElement.setAttribute('data-theme', saved);
-                const sel = document.getElementById('cfg-theme');
-                if (sel) sel.value = saved;
-            }
-        });
     </script>
 {% include "_interaction.html" %}
 </body>

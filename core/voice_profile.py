@@ -169,22 +169,34 @@ class VoiceProfile:
         return self._verified(extended, threshold)
 
     def accepts(self, audio):
-        if self.owner is None or len(audio) < .25*RATE:
+        if self.owner is None or len(audio) < RATE // 4 or not np.isfinite(audio).all():
+            return False
+        # Strip only near-silent edges. Keep 40 ms around consonants, and
+        # never splice or remove quiet sections inside the utterance.
+        active = np.flatnonzero(np.abs(audio) > .001)
+        if not active.size:
+            return False
+        margin = RATE // 25
+        audio = audio[max(0, active[0]-margin):active[-1]+margin+1]
+        if len(audio) < RATE // 4:
             return False
         if not self._matches(audio, .54 if len(audio)<1.2*RATE else .50):
             return False
-        # Keep the two checks disjoint. Overlapping windows can count a
-        # matching speaker twice when a different person finishes the phrase.
-        if len(audio) >= 1.8*RATE:
-            width = min(len(audio)//2, int(1.3*RATE))
-            first = self.embedding(audio[:width])
-            if first is None or float(first @ self.owner) < .42:
+        if len(audio) < 1.8*RATE:
+            return True
+        # Cover the middle as well as both ends with disjoint samples.
+        # Check the ends first to reject speaker changes early.
+        count = max(2, round(len(audio) / (1.15 * RATE)))
+        sections = np.array_split(audio, count)
+        scores = []
+        for section in (sections[0], sections[-1], *sections[1:-1]):
+            vector = self.embedding(section)
+            if vector is None:
                 return False
-            last = self.embedding(audio[-width:])
-            if last is None or float(last @ self.owner) < .42:
+            score = float(vector @ self.owner)
+            if not np.isfinite(score) or score < .42:
                 return False
-            # A sharp drop in similarity can indicate a change of speaker
-            # even when both excerpts individually pass the minimum.
-            if abs(float(first @ self.owner) - float(last @ self.owner)) > .25:
+            scores.append(score)
+            if max(scores) - min(scores) > .25:
                 return False
         return True

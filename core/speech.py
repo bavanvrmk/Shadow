@@ -86,11 +86,13 @@ def _download(path, expected, stopped, progress, release=RELEASE):
     return True
 
 
-def models(stopped, progress):
+def models(stopped, progress, *, vad_only=False):
     root = Path(os.environ.get("LOCALAPPDATA", Path.home()/".cache"))/"Shadow"/"speech"
     root.mkdir(parents=True, exist_ok=True)
     if not _download(root/"silero_vad.onnx", VAD_SHA, stopped, progress):
         return None
+    if vad_only:
+        return root
     folder = root/MODEL
     missing = {name for name, sha in FILES.items() if not _valid(folder/name, sha)}
     if not missing:
@@ -260,7 +262,9 @@ class Recognizer:
                 continue
             # Keep the initial consonants without leaking the previous phrase.
             first = max(self.last_end, start - int(.4 * RATE), offset)
-            samples = audio[first-offset:end-offset+int(.2 * RATE)]
+            # In owner mode only transcribe the segment the speaker model
+            # actually verifies. Adjacent speech may belong to someone else.
+            samples = utterance if self.profile is not None else audio[first-offset:end-offset+int(.2 * RATE)]
             self.last_end = end
             samples = samples * min(30., .8 / max(.001, float(np.abs(samples).max())))
             if self.profile is not None:
@@ -281,6 +285,10 @@ class Recognizer:
                     self.address.uncertain.match(raw)):
                 raw = self.retry_address(raw, samples)
             text = self.address.accept(raw, start, end)
+            if not text and raw:
+                from core.voice import voice_intent
+                if voice_intent(raw)[0] == "mute" and clear_reply(utterance, background, quiet=quiet):
+                    text = raw
             # Associate an unaddressed reply with exactly the panel where it
             # started. It must never turn into a fresh command after dismissal.
             implicit = not text and reply is not None and not self.address.prefix.match(raw)
@@ -324,10 +332,14 @@ class Recognizer:
         # Short utterances sometimes loop. Retry with less silence, never
         # forward a looping transcript to the desktop agent.
         for audio in (samples, phrase):
-            stream = self.recognizer.create_stream()
-            stream.accept_waveform(RATE, audio)
-            self.recognizer.decode_stream(stream)
-            text = stream.result.text.strip()
+            from core.cohere_stt import Nano
+            if isinstance(self.recognizer, Nano):
+                text = self.recognizer.decode(audio)
+            else:
+                stream = self.recognizer.create_stream()
+                stream.accept_waveform(RATE, audio)
+                self.recognizer.decode_stream(stream)
+                text = stream.result.text.strip()
             if re.fullmatch(r"stop(?:[., ]+stop)+[.!]?", text, re.I):
                 return "stop"
             if text and not re.search(r"\b(\w+)(?:[., ]+\1\b){2,}|█", text, re.I):
@@ -340,14 +352,20 @@ def listen(stopped, ready, progress, heard, cache=None, reply_window=lambda: Non
     import sounddevice as sd
     # The listener serializes sessions. Reuse weights only, never captured audio,
     # VAD state, or permission to accept a follow-up after the wake word.
+    from core.cohere_stt import runtime, load
+    directory = runtime()
     if cache:
         recognizer = Recognizer(cache["root"], cache["backend"])
     else:
-        root = models(stopped, progress)
+        root = models(stopped, progress, vad_only=bool(directory))
         if stopped.is_set():
             return
-        progress("Loading Parakeet…")
-        recognizer = Recognizer(root)
+        if directory:
+            progress("Loading Cohere Nano…")
+            recognizer = Recognizer(root, load(directory))
+        else:
+            progress("Loading Parakeet…")
+            recognizer = Recognizer(root)
         if cache is not None:
             cache.update(root=root, backend=recognizer.recognizer)
     if verify_speaker or recalibrate:
@@ -377,7 +395,19 @@ def _fresh_listener(previous):
     return fresh
 
 
+input_level = 0.0
+
+
+def microphones():
+    """Use the default host API to avoid duplicate Windows audio endpoints."""
+    import sounddevice as sd
+    return {device["name"]: device["index"] for device in sd.query_devices()
+            if device["max_input_channels"] and device["hostapi"] == sd.default.hostapi}
+
+
 def _capture(recognizer, stopped, ready, progress, heard):
+    global input_level
+    from core.config_manager import get_setting
     from core.speaker import playback_echo
     import sounddevice as sd
     blocks = queue.Queue(maxsize=128)
@@ -396,7 +426,10 @@ def _capture(recognizer, stopped, ready, progress, heard):
 
     if stopped.is_set():
         return
-    with sd.InputStream(samplerate=RATE, channels=1, dtype="float32",
+    name = get_setting("voice_device")
+    device = microphones()[name] if name else None
+    input_level = 0.
+    with sd.InputStream(device=device, samplerate=RATE, channels=1, dtype="float32",
                         blocksize=BLOCK, callback=capture) as mic:
         ready()
         progress(recognizer.profile.prompt() if recognizer.profile is not None else "")
@@ -417,6 +450,7 @@ def _capture(recognizer, stopped, ready, progress, heard):
             if reset:
                 recognizer = _fresh_listener(recognizer)
                 progress("gap")
+            input_level = max(input_level * .8, min(1., float(abs(block).max()) * 4))
             if playback_echo(block):
                 block.fill(0)
             for text in recognizer.feed(block, progress):

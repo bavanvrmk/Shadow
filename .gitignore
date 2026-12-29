@@ -44,3 +44,4 @@ Thumbs.db
 # Local preferences and development environment
 config/settings.json
 .venv/
+native/target/

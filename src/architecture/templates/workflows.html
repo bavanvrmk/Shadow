@@ -5,13 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Workflows | Shadow Automator</title>
     <meta name="description" content="Visual pipeline editor and autonomous routine execution engine for cloud vision grounding desktop workflows.">
-    <script>
-        function readThemePreference() { try { return localStorage.getItem('shadow_theme'); } catch { return null; } }
-        (function() {
-            const saved = readThemePreference() || '{{ (settings.spotlight_theme if settings else "neo_brutalist") or "neo_brutalist" }}';
-            if (saved) document.documentElement.setAttribute('data-theme', saved);
-        })();
-    </script>
     {% include "_design.html" %}
 </head>
 <body>

@@ -22,17 +22,28 @@ from ui.overlay import ShadowPointer
 from ui.toast import ToastManager
 from src.architecture.database_logger import init_db
 
-def start_dashboard():
+def start_dashboard(sock):
     """Runs FastAPI Live ROI Dashboard server."""
     import uvicorn
     from src.architecture.roi_dashboard import app
-    print(">> [Dashboard] Starting Live ROI Telemetry Dashboard on http://127.0.0.1:8000 ...")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    print(">> [Dashboard]", os.environ["AGENT_WORKSPACE_URL"])
+    uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[sock])
 
 def main():
+    from dotenv import load_dotenv
+    load_dotenv()
     parser = argparse.ArgumentParser(description="Shadow Automator - Autonomous Desktop Automation")
     parser.add_argument("--dashboard", action="store_true", help="Launch the Live ROI & Compliance Web Dashboard alongside desktop UI")
+    parser.add_argument("--classic", action="store_true", help="Use the original command bar")
+    parser.add_argument("--settings", action="store_true", help="Open native settings at startup")
     args = parser.parse_args()
+    import socket
+    sock = socket.socket()
+    try:
+        sock.bind(("127.0.0.1", int(os.getenv("ROI_DASHBOARD_PORT", "8000"))))
+    except OSError:
+        sock.bind(("127.0.0.1", 0))
+    os.environ["AGENT_WORKSPACE_URL"] = f"http://127.0.0.1:{sock.getsockname()[1]}"
 
     print("==================================================================")
     print(">> Shadow Automator -- Antigravity Desktop Agent")
@@ -57,7 +68,7 @@ def main():
     init_db()
 
     # The dashboard provides task history and optional workspace controls.
-    dashboard_thread = threading.Thread(target=start_dashboard, daemon=True)
+    dashboard_thread = threading.Thread(target=start_dashboard, args=(sock,), daemon=True)
     dashboard_thread.start()
 
     # 3. Create Qt Application
@@ -67,10 +78,19 @@ def main():
     # 4. Initialize Toast Manager singleton
     ToastManager()
 
-    # 5. Initialize Spotlight UI (CustomTkinter) as the root Tk window
-    spotlight = SpotlightUI()
+    from ui.native import EXE, NativeController
+    from core.config_manager import get_setting
+    from core.cohere_stt import warm
+    if get_setting("voice_input") != "off":
+        threading.Thread(target=warm, daemon=True).start()
+    if not args.classic and EXE.exists():
+        spotlight = NativeController()
+        if args.settings:
+            spotlight._send(view="settings")
+    else:
+        spotlight = SpotlightUI()
+        spotlight.show_spotlight()
     qt_app.aboutToQuit.connect(spotlight.listener.stop)
-    spotlight.show_spotlight()
 
     # 6. Display a non-activating pointer only during automation.
     pointer = ShadowPointer()

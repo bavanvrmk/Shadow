@@ -45,6 +45,14 @@ class Answers(TestCase):
         c.save()
         keywords.save({"my timetable":str(path)})
         self.assertRegex(keywords.read("my timetable", self.request), r"Friday +Physics")
+        with patch.object(keywords, "_extract", wraps=keywords._extract) as extract:
+            self.assertIn("Physics", keywords.read("my timetable", self.request))
+            extract.assert_not_called()
+            c = Canvas(str(path))
+            c.drawString(40,750,"Monday Chemistry")
+            c.save()
+            self.assertIn("Chemistry", keywords.read("my timetable", self.request))
+            extract.assert_called_once()
 
     def test_planner_to_verified_answer(self):
         model = Mock(side_effect=[

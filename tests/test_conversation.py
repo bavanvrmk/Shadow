@@ -37,6 +37,23 @@ class ConversationTests(TestCase):
             context.assert_not_called()
         self.model.assert_not_called()
 
+    def test_read_only_tools_bypass_vision_and_model(self):
+        from core.agent.quick_answers import resolve
+        with patch("core.agent.vision.context") as context:
+            self.service.live = True
+            for request, expected in [
+                    ("Calculate 0.1 plus 0.2", "0.3"),
+                    ("What is 17 percent of 250?", "42.5"),
+                    ("What is 1 divided by 3?", "1/3"),
+                    ("What time is it?", ":"),
+                    ("What is today's date?", ",")]:
+                self.assertIn(expected, self.ask(request)[1])
+            self.model.assert_not_called()
+            context.assert_not_called()
+        for request in ["What time is it in Tokyo?", "Calculate 4+5 and type it",
+                        "What time is my class?", "Open calculator", "What is 4+5*6?"]:
+            self.assertIsNone(resolve(request))
+
     def test_different_mic_checks_and_greetings(self):
         for text in ["Hey Shadow, can you hear me now?", "Am I audible to you?",
                      "Are you able to hear me?", "Is my microphone working?", "Mike check.",

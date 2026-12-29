@@ -89,7 +89,10 @@ def voice_intent(text, current=None):
     key = re.sub(r"^please\s+|[.!?, ]+$", "", text.casefold())
     if not key:
         return "ignore", ""
-    if key in ("stop listening","turn off voice mode","mute microphone","mic off"):
+    if re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:"
+                    r"stop listening(?: to me)?|(?:turn|switch) off (?:the |your )?(?:voice mode|mic|microphone|listening)|"
+                    r"mute(?: (?:the |your )?(?:mic|microphone|yourself))?|(?:mic|microphone|voice mode) off|"
+                    r"go (?:on )?mute|pause listening)(?:,? please)?", key):
         return "mute", ""
     if key in ("stop","cancel","stop everything","cancel everything","stop all","cancel all"):
         return "cancel", ""
@@ -131,6 +134,29 @@ def voice_intent(text, current=None):
     if _FOLLOW.match(text):
         return "steer", current + "\nAlso: " + task
     return "steer", task
+
+
+def mute_chime():
+    """Play a soft descending fifth independently of speech playback."""
+    def play():
+        import numpy as np
+        import sounddevice as sd
+        try:
+            rate = int(sd.query_devices(kind="output")["default_samplerate"])
+            t = np.arange(int(rate * .48)) / rate
+            audio = np.zeros_like(t)
+            for delay, pitch, level in ((0, 880, .15), (.105, 587.33, .18)):
+                age = np.maximum(0, t - delay)
+                phase = 2 * np.pi * pitch * age
+                envelope = (1 - np.exp(-age * 320)) * np.exp(-age * 13)
+                audio += level * envelope * (np.sin(phase) + .14 * np.sin(2 * phase))
+            audio *= np.minimum(1, (.48 - t) * 80)
+            with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as output:
+                output.write(audio.astype("float32"))
+        except (sd.PortAudioError, ValueError, OSError):
+            logging.exception("Mute chime playback failed")
+
+    threading.Thread(target=play, name="mute-chime", daemon=True).start()
 
 
 class Listener:

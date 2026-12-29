@@ -111,7 +111,7 @@ def requested_app(request):
     """Only a direct, single app request may leave a spoken answer without a wake word."""
     text = " ".join(request.strip(" .!?,").casefold().split())
     match = re.fullmatch(
-        r"(?:(?:ok(?:ay)?|and|now|then|actually|please|hey shadow|shadow|"
+        r"(?:(?:ok(?:ay)?|and|now|then|actually|please|hello|hey shadow|hey|shadow|"
         r"(?:can|could|would|will) you|i want you to|go ahead and)[,\s]+)*"
         r"(?:open(?: up)?|launch|start|focus(?: on)?|switch to|bring up|pull up) "
         r"(?:(?:the|my) )?([\w+-]+(?: [\w+-]+){0,5}?)(?: app)?(?: for me)?(?:,? please)?",
@@ -119,6 +119,8 @@ def requested_app(request):
     if not match:
         return None
     target = match[1]
+    if target in ("file explorer", "windows explorer", "explorer"):
+        return "file explorer"
     if (target in {"it", "that", "this", "one", "up", "an app", "app", "a new command",
                    "over", "again", "talking", "listening", "reading", "a timer"}
             or re.search(r"\b(and|then|or|without|if|when|don't|not|send|post|delete|type|"
@@ -132,8 +134,13 @@ def context_for(request, previous):
     """Keep follow-ups read-only. Never replay a previous free-form reply."""
     from core import keywords
     from .answers import direct_source
-    if requested_app(request):
+    from .quick_answers import resolve
+    from .navigation import explorer_steps
+    if requested_app(request) or explorer_steps(request):
         return None
+    if resolve(request) and not keywords.matches(request):
+        return {"source":{"op":"conversation", "target":"respond"},
+                "request":request, "turns":(previous or {}).get("turns", [])}
     if previous:
         source = direct_source(request)
         if source:
@@ -149,10 +156,14 @@ def context_for(request, previous):
 
 
 def respond(state, model, stopped, reply=None):
+    from .quick_answers import resolve
     request = state["objective"]
     voice = bool(state.get("voice"))
-    text = local_reply(request, voice)
-    if text:
+    quick = resolve(request)
+    text = None if quick else local_reply(request, voice)
+    if quick:
+        text, source = quick
+    elif text:
         source = "Local voice input" if voice else "Typed input"
     elif reply:
         text = reply

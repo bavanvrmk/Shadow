@@ -38,6 +38,7 @@ def wait_for(probe, seconds):
 # Window titles include document names and browser profiles, and can be localized.
 _PROCESSES = {
     "microsoft edge": "msedge", "google chrome": "chrome", "firefox": "firefox",
+    "file explorer":"explorer", "windows explorer":"explorer", "explorer":"explorer",
     "brave": "brave", "paint": "mspaint", "notepad": "notepad",
     "spotify": "spotify", "calculator": "calculatorapp", "whatsapp": "whatsapp", "visual studio code": "code",
     "microsoft word": "winword", "microsoft excel": "excel", "microsoft powerpoint": "powerpnt",
@@ -67,9 +68,19 @@ def process_name(pid):
 def match_window(auto, app):
     needle = clean(app).removesuffix(".exe")
     process = _PROCESSES.get(needle)
+    if process == "explorer":
+        active = auto.GetForegroundWindow()
+        if active:
+            front = auto.ControlFromHandle(active)
+            if front and front.ClassName in ("CabinetWClass", "ExploreWClass") and process_name(front.ProcessId) == "explorer":
+                return front
     candidates = []
     names = {}
     for win in auto.GetRootControl().GetChildren():
+        if process == "explorer":
+            if win.ClassName in ("CabinetWClass", "ExploreWClass") and process_name(win.ProcessId) == "explorer":
+                candidates.append(win)
+            continue
         title = clean(win.Name)
         if not title or not win.NativeWindowHandle:
             continue
@@ -98,6 +109,8 @@ def match_window(auto, app):
         if process in ("msedge", "chrome", "firefox", "brave") and visible:
             # Top-level UIA siblings are enumerated in desktop stacking order.
             return visible[0]
+        if process == "explorer":
+            return (visible or candidates)[0]
         fail(f"More than one {app} window. Specify a unique window title.")
     return candidates[0] if candidates else None
 
@@ -164,7 +177,7 @@ def nearby_windows(auto, target):
     return ranked(target,candidates)
 
 
-def activate(auto, app, launch, stopped):
+def activate(auto, app, launch, stopped, *, explorer_handle=None):
     from core.windows_launcher import _BUILTIN_APPS, _APP_ALIASES, list_start_apps
     if (len(app)>100 or re.search(r"[:/\\\r\n]",app) or
             re.search(r"(?i)\b(cmd|powershell|pwsh|terminal|command prompt|run|regedit|credential|password|security|task manager)\b",app)):
@@ -175,7 +188,13 @@ def activate(auto, app, launch, stopped):
     name = {"calc":"Calculator", "notes":"Notepad", "mspaint":"Paint", "msedge":"Microsoft Edge",
             "calculatorapp":"Calculator", "winword":"Microsoft Word","excel":"Microsoft Excel",
             "powerpnt":"Microsoft PowerPoint"}.get(clean(name), name)
-    win = match_window(auto, name)
+    if explorer_handle:
+        win = auto.ControlFromHandle(explorer_handle)
+        if (key != "file explorer" or not win or win.NativeWindowHandle != explorer_handle
+                or win.ClassName not in ("CabinetWClass", "ExploreWClass") or process_name(win.ProcessId) != "explorer"):
+            fail("The original File Explorer window is no longer available.")
+    else:
+        win = match_window(auto, name)
     existing = bool(win)
     if not win and not launch:
         choices = nearby_windows(auto, name)
@@ -189,7 +208,7 @@ def activate(auto, app, launch, stopped):
                 path = shutil.which(binary)
                 if not path:
                     fail(f"Windows could not find {name}.")
-                subprocess.Popen([path])
+                subprocess.Popen([path, "shell:MyComputerFolder"] if binary == "explorer.exe" else [path])
         else:
             installed = list_start_apps()
             entries = [(n,i) for n,i in installed if clean(n) in (key,clean(alias),clean(name))]
@@ -235,6 +254,35 @@ def bound(auto, screen, stopped):
     if not win or win.ProcessId != screen["pid"]:
         fail("The target process changed. Select the application again.")
     return win
+
+
+def navigate_folder(auto, screen, target, stopped):
+    import win32com.client
+    handle = screen["handle"]
+    def check():
+        if bound(auto, screen, stopped).ClassName not in ("CabinetWClass", "ExploreWClass"):
+            fail("Expected File Explorer.")
+    check()
+    shell = win32com.client.Dispatch("Shell.Application")
+    names = {"documents":"Personal", "music":"My Music", "pictures":"My Pictures", "videos":"My Video"}
+    destination = shell.NameSpace("shell:" + names.get(target.casefold(), target.title()))
+    if not destination:
+        fail("Windows could not resolve the known folder.")
+    path = destination.Self.Path
+    def current():
+        matches = [w for w in shell.Windows() if int(w.HWND) == handle]
+        return matches[0] if len(matches) == 1 else None
+    window = wait_for(current, 1)
+    if not window:
+        fail("Could not identify a unique Explorer tab.")
+    check()
+    window.Navigate2(path)
+    def arrived():
+        check()
+        return not window.Busy and os.path.normcase(window.Document.Folder.Self.Path) == os.path.normcase(path)
+    if not wait_for(arrived, 2):
+        fail("Explorer did not confirm the destination.")
+    return result("Opened " + target.title(), dict(screen, folder=target.title()), handle=handle)
 
 
 def controls(auto, win):
@@ -590,7 +638,13 @@ def perform(auto, state, args, stopped):
     if op in ("taskbar","restore"):
         return recover_window(auto,target,op,stopped)
     if op in ("open","focus"):
+        if state.get("folder_origin") and not state.get("screen", {}).get("handle"):
+            return activate(auto, target, False, stopped, explorer_handle=state["folder_origin"])
         return activate(auto,target,op=="open",stopped)
+    if op == "click" and state.get("screen", {}).get("app","").casefold() in ("file explorer","windows explorer","explorer"):
+        from .navigation import FOLDERS
+        if target.casefold() in FOLDERS:
+            return navigate_folder(auto, state["screen"], target, stopped)
     if op in ("url","web_search"):
         from .research import public_address
         import webbrowser

@@ -20,8 +20,8 @@ class VoiceControls:
         self._resume_pending = False
         self._voice_note = ""
 
-    def _set_voice_input(self, mode):
-        if mode == self.listener.mode:
+    def _set_voice_input(self, mode, *, device_changed=False):
+        if mode == self.listener.mode and not device_changed:
             return
         # Discard queued speech, wake words and partial setup on a mode change.
         was_listening = self.listener.active and self._listening_before_recalibration is not False
@@ -253,11 +253,32 @@ class VoiceControls:
     def _heard(self, text, *, implicit=False):
         from core.agent.conversation import route, local_reply, requested_app
         from core.agent.window_layout import requested as layout_requested
+        if voice_intent(text)[0] == "mute":
+            if self.listener.active:
+                self._toggle_voice()
+                from core.voice import mute_chime
+                mute_chime()
+            return
+        from core.agent.device import parse as device_request
+        from core.agent.navigation import explorer_steps
+        navigation = explorer_steps(text)
+        if implicit and getattr(self, "_folder_reply", None) is not None and self.listener.reply_window is self._folder_reply:
+            if navigation and navigation[0]["op"] == "focus" and not self.is_processing:
+                self.listener.reply_window = None
+                if ctypes.windll.user32.IsWindow(self._folder_handle):
+                    self._origin = self._folder_handle
+                else:
+                    # Windows can retire a transient Explorer handle after launch.
+                    # Reacquire Explorer explicitly, never click in the new foreground.
+                    text = "Open File Explorer and " + text
+                self._run_voice(text)
+            return
         mic_check = route(text) == "mic"
         if mic_check and (self.is_processing or self._task_popup or self._paused or self._voice_interrupt):
             # An aside must not replace a running task or answer its clarification.
             from core import speaker
-            reply = local_reply(text, True)
+            from core.config_manager import addressed
+            reply = addressed(local_reply(text, True))
             self._voice_hint(reply)
             speaker.say(reply)
             return
@@ -265,14 +286,12 @@ class VoiceControls:
             if self._answer_control(text):
                 return
             intent, _ = voice_intent(text)
-            if intent in ("cancel","mute"):
+            if intent == "cancel":
                 self._dismiss_answer()
-                if intent == "mute":
-                    self._toggle_voice()
                 return
             if implicit and (self._speech_overlap is self._playback or (
                     not self._playback.finished.is_set() and not self._playback.paused.is_set())):
-                if self._answer_echo(text) or not (mic_check or requested_app(text) or layout_requested(text)
+                if self._answer_echo(text) or not (mic_check or requested_app(text) or device_request(text) or navigation or layout_requested(text)
                                                    or self._directed_reply(text)):
                     return
             if self._answer_id and (implicit or self._follow_up(text)):
@@ -316,9 +335,7 @@ class VoiceControls:
         if self._voice_interrupt and self._voice_interrupt[0] in ("steer","replace"):
             current = self._voice_interrupt[1]
         action, value = voice_intent(text,current)
-        if action == "mute":
-            self._toggle_voice()
-        elif action == "run":
+        if action == "run":
             self._run_voice(value)
         elif action == "unmatched":
             self._voice_hint("No matching active instruction")

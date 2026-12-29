@@ -175,9 +175,14 @@ async def api_get_settings():
 @app.post("/api/settings", response_class=JSONResponse)
 async def api_update_settings(payload: dict, request: Request):
     from core.config_manager import save_settings, VOICE_INPUT_MODES
-    if {"keywords", "answer_voice", "voice_input"}.intersection(payload):
+    if "voice_device" in payload:
+        return JSONResponse({"error": "Choose the input device in the desktop app."}, status_code=400)
+    if {"keywords", "answer_voice", "voice_input","preferred_name"}.intersection(payload):
         require_local_action(request)
     try:
+        if "preferred_name" in payload:
+            from core.config_manager import preferred_name
+            payload["preferred_name"] = preferred_name(payload["preferred_name"])
         if "voice_input" in payload and payload["voice_input"] not in VOICE_INPUT_MODES:
             raise ValueError("Select a voice recognition mode from the list.")
         if "keywords" in payload or "answer_voice" in payload:

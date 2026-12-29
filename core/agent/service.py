@@ -55,6 +55,8 @@ class Service:
                        effect='external',timeout=45),
             Capability('input','Execute a validated model-selected input on the bound window.', self._input,
                        {'op':'string','target':'string'},('op','target'),effect='desktop',timeout=35),
+            Capability('adjust_device','Adjust Windows audio volume or display brightness.', self._adjust_device,
+                       {'device':'string','mode':'string','amount':'integer'},('device','mode','amount'),effect='desktop',timeout=6),
             Capability('arrange_windows','Arrange named windows and verify visible bounds.', self._arrange_windows,
                        {'layout':'string','apps':'array'},('layout','apps'),effect='desktop',timeout=60),
             Capability('review_input','Review an input before executing it.', self._input,
@@ -112,10 +114,17 @@ class Service:
         if state.get('voice_preview'):
             draft = state['voice_preview']
             summary = preview = f"Sending to {draft.get('recipient')} · {draft.get('body','')[:100]}"
-        event_bus.emit(EVENT_PROGRESS,{'task_id':state['id'],'objective':state['objective'],'step':summary,'desktop':bool(state.get('guided')),'preview':preview,'progress':len(state['completed'])/max(1,len(state['goals']))})
+        current = state.get('current') or {}
+        last = (state.get('observations') or [{}])[-1]
+        event_bus.emit(EVENT_PROGRESS,{'task_id':state['id'],'objective':state['objective'],'step':summary,
+            'plan': current.get('expect') or ('Planning with Antigravity' if state.get('guided') else state['objective']),
+            'tool': current.get('tool') or last.get('tool',''),
+            'desktop':bool(state.get('guided')),'preview':preview,'progress':len(state['completed'])/max(1,len(state['goals']))})
         if state['status']=='completed':
             event_bus.emit(EVENT_TASK_SUCCESS, {
                 'task_id':state['id'], 'summary':summary, 'spoken':state.get('category')=='answer',
+                'explorer_handle': (state.get("screen", {}).get("handle") if state.get("voice") and
+                                    state.get("screen", {}).get("app") == "file explorer" else None),
                 'results':[item['summary'] for item in state.get('observations', [])],
                 'roi_msg':'Execution finished.'})
         elif state['status'] in ('awaiting_approval','needs_input','uncertain','paused','cancelled'):
@@ -153,6 +162,11 @@ class Service:
                 'question':question, 'hint':hint})
         elif state['status']=='failed':
             event_bus.emit(EVENT_TASK_FAILED,{'task_id':state['id'],'error':'Task incomplete'})
+
+    def _adjust_device(self, state, args):
+        from .device import adjust
+        with self._desktop_lock:
+            return adjust(state, args, lambda: self.store.control(state["id"]) in ("cancel", "pause"))
 
     def _arrange_windows(self, state, args):
         from .window_layout import arrange
@@ -371,18 +385,28 @@ class Service:
             state.update(guided=True, category='desktop')
             from .conversation import context_for, requested_app
             from .window_layout import requested
+            from .device import parse
+            device = parse(state["objective"])
             layout = requested(state["objective"])
-            if not layout and conversation and (app := requested_app(state["objective"])):
+            from .navigation import direct_steps
+            if self.live and not layout:
+                steps = direct_steps(objective, origin)
+                if steps:
+                    state["native_steps"] = steps
+                    if steps[0]["op"] == "focus" and len(steps) > 1:
+                        state["folder_origin"] = origin
+            if not layout and not state.get("native_steps") and conversation and (app := requested_app(state["objective"])):
                 # A follow-up launch only grants authority over the named app.
                 # Never send a preceding answer or source excerpt to the action planner.
                 state["launch_only"] = app
-            conversation = None if layout else context_for(state["objective"], conversation)
+            conversation = None if device or layout or state.get("native_steps") else context_for(state["objective"], conversation)
             if conversation:
                 state["conversation"] = conversation
             if self.live and not conversation:
                 from core.config_manager import load_settings
+                from .answers import direct_source
                 state["video_enabled"] = load_settings()["visual_thinking_enabled"]
-                if not layout and not state.get("launch_only"):
+                if not device and not layout and not state.get("native_steps") and not state.get("launch_only") and not direct_source(state["objective"]):
                     from .vision import context
                     from .antigravity import video_reviewer
                     threading.Thread(target=video_reviewer.warm,daemon=True).start()
@@ -419,7 +443,7 @@ class Service:
             history = state.setdefault("steering", [])
             history.append(dict(objective=state["objective"], completed=state["completed"],
                                 actions=[a for a in state["plan"] if a["goal"] in done]))
-            for key in ("frame_pending","conversation","launch_only","repair","contact_prompt","message","reviews",
+            for key in ("native_steps","folder_origin","frame_pending","conversation","launch_only","repair","contact_prompt","message","reviews",
                         "match_attempts","chat_attempts","window_attempts"):
                 state.pop(key, None)
             state.update(objective=objective.strip(), voice=True, guided=True, category="desktop",
