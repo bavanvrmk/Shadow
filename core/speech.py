@@ -1,22 +1,24 @@
 """Local English command recognition. Audio only lives in the listening session."""
 import hashlib
 from collections import deque
+import http.client
 import os
 from pathlib import Path
 import queue
 import re
 import tarfile
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 MODEL = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-ARCHIVE_SHA = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714"
+ARCHIVE_SHA = "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775"
 VAD_SHA = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
 FILES = {
     "decoder.int8.onnx": "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41",
-    "encoder.int8.onnx": "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b",
+    "encoder.int8.onnx": "742e2e690c0e3c4196a7563c78152828e6c11a8c91f8c9152844ea8541355837",
+    "encoder.int8.weights": "b6678f0e972a038eb45f0f891c3a6be4a810131570e1d4b4702112a7b5aacfbb",
     "joiner.int8.onnx": "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428",
     "tokens.txt": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
 }
@@ -44,41 +46,108 @@ def _valid(path, expected):
     return digest.hexdigest() == expected
 
 
+def _expected_total(response, offset):
+    headers = getattr(response, "headers", None) or {}
+    if response.status == 206:
+        content_range = headers.get("Content-Range", "")
+        if "/" in content_range:
+            total = content_range.rsplit("/", 1)[1].strip()
+            if total.isdigit():
+                return int(total)
+    length = headers.get("Content-Length")
+    if length is not None and str(length).strip().isdigit():
+        return offset + int(str(length).strip())
+    return None
+
+
+def _download_label(offset, total=None):
+    done = offset // 1048576
+    if total and total >= 1048576:
+        return f"Downloading speech model · {done} / {total // 1048576} MB"
+    return f"Downloading speech model · {done} MB"
+
+
 def _download(path, expected, stopped, progress, release=RELEASE):
     if _valid(path, expected):
         return True
     partial = path.with_suffix(path.suffix + ".part")
-    offset = partial.stat().st_size if partial.exists() else 0
-    if offset and _valid(partial, expected):
-        partial.replace(path)
-        return True
-    request = Request(release + path.name)
-    if offset:
-        request.add_header("Range", f"bytes={offset}-")
-    progress("Downloading speech model…")
-    try:
-        response = urlopen(request, timeout=30)
-    except HTTPError as exc:
-        if exc.code != 416 or not offset:
-            raise
-        exc.close()
-        partial.unlink(missing_ok=True)
-        return _download(path, expected, stopped, progress, release)
-    with response:
-        if response.status != 206:
+    expected_total = None
+    stalled = 0
+    for attempt in range(32):
+        if stopped.is_set():
+            return False
+        offset = partial.stat().st_size if partial.exists() else 0
+        if offset and _valid(partial, expected):
+            partial.replace(path)
+            return True
+        if expected_total is not None and offset > expected_total:
+            partial.unlink(missing_ok=True)
             offset = 0
-        elif not response.headers.get("Content-Range","").startswith(f"bytes {offset}-"):
-            raise ValueError("Unexpected model download range")
-        reported = offset
-        with partial.open("ab" if offset else "wb") as out:
-            while block := response.read(256 * 1024):
-                if stopped.is_set():
+        request = Request(release + path.name)
+        if offset:
+            request.add_header("Range", f"bytes={offset}-")
+        progress(_download_label(offset, expected_total) if offset else "Downloading speech model…")
+        start_offset = offset
+        try:
+            response = urlopen(request, timeout=30)
+        except HTTPError as exc:
+            code = exc.code
+            exc.close()
+            if code == 416 and offset:
+                partial.unlink(missing_ok=True)
+                continue
+            if code in (429, 500, 502, 503, 504) and stalled < 8:
+                stalled += 1
+                if stopped.wait(min(5, stalled)):
                     return False
-                out.write(block)
-                offset += len(block)
-                if offset - reported >= 4 * 1024 * 1024:
-                    reported = offset
-                    progress(f"Downloading speech model · {offset // 1048576} MB")
+                continue
+            raise
+        except (URLError, OSError, http.client.HTTPException):
+            stalled += 1
+            if stalled >= 8:
+                raise
+            if stopped.wait(min(5, stalled)):
+                return False
+            continue
+        try:
+            with response:
+                if response.status != 206:
+                    offset = 0
+                    start_offset = 0
+                elif not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
+                    if offset:
+                        partial.unlink(missing_ok=True)
+                        continue
+                    raise ValueError("Unexpected model download range")
+                expected_total = _expected_total(response, offset) or expected_total
+                if offset:
+                    progress(_download_label(offset, expected_total))
+                reported = offset
+                with partial.open("ab" if offset else "wb") as out:
+                    while block := response.read(256 * 1024):
+                        if stopped.is_set():
+                            return False
+                        out.write(block)
+                        offset += len(block)
+                        if offset - reported >= 4 * 1024 * 1024:
+                            reported = offset
+                            progress(_download_label(offset, expected_total))
+        except (URLError, OSError, http.client.HTTPException):
+            stalled = 0 if offset > start_offset else stalled + 1
+            if stalled >= 8:
+                raise
+            if stopped.wait(min(5, max(1, stalled))):
+                return False
+            continue
+        if expected_total is None or offset >= expected_total:
+            break
+        stalled = 0 if offset > start_offset else stalled + 1
+        if stalled >= 8:
+            raise ValueError("Speech model download ended early")
+        if stopped.wait(min(5, max(1, stalled))):
+            return False
+    if stopped.is_set():
+        return False
     if not _valid(partial, expected):
         partial.unlink(missing_ok=True)
         raise ValueError("Speech model checksum mismatch")

@@ -209,6 +209,41 @@ class SpeechTests(TestCase):
             self.assertEqual(get.call_args.args[0].get_header("Range"),"bytes=4-")
             self.assertEqual(path.read_bytes(), b"verified")
 
+    def test_truncated_or_dropped_download_keeps_part_and_resumes(self):
+        digest = hashlib.sha256(b"verified").hexdigest()
+        first = BytesIO(b"veri")
+        first.status = 200
+        first.headers = {"Content-Length": "8"}
+
+        class DroppedStream:
+            status = 206
+            headers = {"Content-Range": "bytes 4-7/8"}
+            def __init__(self):
+                self.calls = 0
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, size):
+                self.calls += 1
+                if self.calls == 1:
+                    return b"fi"
+                raise TimeoutError("stalled")
+
+        final = BytesIO(b"ed")
+        final.status = 206
+        final.headers = {"Content-Range": "bytes 6-7/8"}
+
+        with TemporaryDirectory() as folder, patch.object(speech, "urlopen", side_effect=[first, DroppedStream(), final]) as get:
+            stopped = threading.Event()
+            with patch.object(stopped, "wait", return_value=False):
+                path = Path(folder) / "model"
+                self.assertTrue(speech._download(path, digest, stopped, Mock()))
+            self.assertEqual(path.read_bytes(), b"verified")
+            self.assertEqual(get.call_count, 3)
+            self.assertEqual(get.call_args_list[1].args[0].get_header("Range"), "bytes=4-")
+            self.assertEqual(get.call_args_list[2].args[0].get_header("Range"), "bytes=6-")
+
     def test_installer_only_unpacks_known_files(self):
         digest = hashlib.sha256(b"test").hexdigest()
         with TemporaryDirectory() as folder, patch.dict("os.environ", LOCALAPPDATA=folder), \
