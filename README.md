@@ -109,7 +109,7 @@ The **cyan S** at the top of the screen opens Timeline. Click the waveform to li
 | Control | Action |
 | --- | --- |
 | **Ctrl+Space** | Open the command input |
-| **Ctrl+Shift+Space** | Toggle listening |
+| **Ctrl+Alt+S** | Toggle listening |
 | **Ctrl+T** / **Ctrl+,** | Open Timeline / Settings while Shadow has focus |
 | **Esc** | Collapse the focused island |
 | **Stop square** | Stop the task or spoken reply |

@@ -255,7 +255,7 @@ impl Shell {
             ui,
             "shortcut",
             box_at(16., h - 66., 186., 43.),
-            "Ctrl + Shift + Space",
+            "Ctrl + Alt + S",
             self.active(),
         ) {
             op("mic")
@@ -324,7 +324,7 @@ impl Shell {
                     (99., "What can I do for you?", 30., WHITE),
                     (
                         139.,
-                        "Type below or press Ctrl + Shift + Space to speak",
+                        "Type below or press Ctrl + Alt + S to speak",
                         15.,
                         DIM,
                     ),
@@ -550,7 +550,7 @@ impl Shell {
                     ui,
                     l,
                     378.,
-                    "Microphone              Ctrl + Shift + Space",
+                    "Microphone              Ctrl + Alt + S",
                     16.,
                     DIM,
                 );

@@ -111,6 +111,7 @@ def main():
     hotkey_thread.start()
 
     print(">> [Hotkeys] Press [Ctrl + Space] anywhere on desktop to toggle Spotlight.")
+    print(">> [Hotkeys] Press [Ctrl + Alt + S] anywhere on desktop to toggle microphone.")
     print(">> [Hotkeys] Press [Esc] to dismiss Spotlight.")
     print(">> [Ready] Ready for AI-guided commands.")
     print("==================================================================")

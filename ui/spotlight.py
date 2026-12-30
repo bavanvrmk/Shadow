@@ -988,12 +988,12 @@ class SpotlightUI(VoiceControls, ctk.CTk):
 
 
 def hotkey_listener(app):
-    """Global Ctrl+Space listener."""
+    """Global Ctrl+Space and Ctrl+Alt+S listener."""
     if _listen_win32_hotkey(app):
         return
-    keyboard.add_hotkey("ctrl+shift+space", lambda: app._ui_events.put(("voice_toggle",None)), suppress=False)
+    keyboard.add_hotkey("ctrl+alt+s", lambda: app._ui_events.put(("voice_toggle",None)), suppress=False)
     keyboard.add_hotkey("ctrl+space", app.request_toggle, suppress=False)
-    print(">> [Hotkeys] Ctrl+Space hooked via keyboard listener.")
+    print(">> [Hotkeys] Ctrl+Space and Ctrl+Alt+S hooked via keyboard listener.")
     keyboard.wait()
 
 
@@ -1004,9 +1004,11 @@ def _listen_win32_hotkey(app):
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    MOD_ALT = 0x0001
     MOD_CONTROL = 0x0002
     MOD_NOREPEAT = 0x4000
     VK_SPACE = 0x20
+    VK_S = 0x53
     WM_HOTKEY = 0x0312
     HOTKEY_ID = 1
 
@@ -1015,8 +1017,12 @@ def _listen_win32_hotkey(app):
         print(f">> [Hotkeys] RegisterHotKey failed (error {err}). Falling back to keyboard hook.")
         return False
 
-    voice_key = user32.RegisterHotKey(None, 2, MOD_CONTROL | MOD_NOREPEAT | 0x0004, VK_SPACE)
-    print(">> [Hotkeys] Ctrl+Space registered.")
+    voice_key = user32.RegisterHotKey(None, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_S)
+    if not voice_key:
+        err = ctypes.get_last_error()
+        print(f">> [Hotkeys] Ctrl+Alt+S RegisterHotKey failed (error {err}).")
+    else:
+        print(">> [Hotkeys] Ctrl+Space and Ctrl+Alt+S registered.")
 
     class POINT(ctypes.Structure):
         _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
