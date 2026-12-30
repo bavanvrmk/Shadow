@@ -71,6 +71,18 @@ class StandbyTests(unittest.TestCase):
             self.assertEqual(planner.primary.model, "model-of-choice")
             self.assertIsNone(planner.backup)
 
+    @patch("core.agent.antigravity._executable", return_value="agy")
+    @patch("core.agent.antigravity.subprocess.Popen")
+    def test_spawn_omits_effort_low_for_non_low_models(self, popen, executable):
+        from core.agent.antigravity import _spawn
+        _spawn(".", "gemini-4-hydrogen-high")
+        high_args = popen.call_args.args[0]
+        self.assertNotIn("--effort", high_args)
+        self.assertEqual(high_args[high_args.index("--model") + 1], "gemini-4-hydrogen-high")
+        _spawn(".", "gemini-helium-low")
+        low_args = popen.call_args.args[0]
+        self.assertEqual(low_args[low_args.index("--effort") + 1], "low")
+
     def test_returns_final_result_before_process_exit(self):
         import io
         import threading

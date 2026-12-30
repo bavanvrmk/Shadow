@@ -14,9 +14,11 @@ from .registry import ToolError
 
 def _spawn(directory, model):
     denied = [f"{tool}(*)" for tool in ("command", "read_file", "write_file", "read_url", "execute_url", "mcp")]
-    args = [_executable(), "--disable-slash-commands", "--effort", "low",
+    args = [_executable(), "--disable-slash-commands",
             "--settings", json.dumps({"permissions": {"deny": denied}}),
             "--input-format", "stream-json", "--output-format", "stream-json"]
+    if not model or model.endswith("-low"):
+        args.extend(["--effort", "low"])
     if model:
         args.extend(["--model", model])
     env = {k:v for k,v in os.environ.items() if k not in ("GOOGLE_API_KEY", "GEMINI_API_KEY")}
